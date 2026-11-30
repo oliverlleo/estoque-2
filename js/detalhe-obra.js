@@ -24,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let obraInfo = {};
     let charts = {}; // Para armazenar instâncias dos gráficos
     let selectedGroupId = null; // Para filtrar por grupo ao clicar no grafico/tabela
+    let selectedSupplierName = null; // Mesma chave utilizada na agregação do gráfico de fornecedores.
     let gruposMap = {}; // Mapa de grupos (ID -> Objeto)
     let sortState = { column: 'descricao', direction: 'asc' }; // Default sorting
 
@@ -155,12 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
 
             row.addEventListener('click', () => {
-                if (selectedGroupId === groupId) {
-                    selectedGroupId = null; // Toggle off
-                } else {
-                    selectedGroupId = groupId; // Select
-                }
-                applyFilters();
+                selectFinancialFilter('group', groupId);
                 renderFinancialTable(orcadoMap, negociadoMap, realizadoMap, vendidoMap);
             });
 
@@ -191,13 +187,48 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
 
         footerRow.addEventListener('click', () => {
-            selectedGroupId = null; // Clear filter
-            applyFilters();
+            selectFinancialFilter(null, null);
             renderFinancialTable(orcadoMap, negociadoMap, realizadoMap, vendidoMap); // Re-render to clear selection highlights
         });
 
         tableFooter.appendChild(footerRow);
     }
+
+    // Um filtro financeiro por vez, tal como selecionar outra categoria do gráfico.
+    // Os filtros de código e descrição permanecem independentes.
+    function selectFinancialFilter(type, key) {
+        if (type === 'group' && key != null) {
+            selectedGroupId = selectedGroupId === key ? null : key;
+            selectedSupplierName = null;
+        } else if (type === 'supplier' && key != null) {
+            selectedSupplierName = selectedSupplierName === key ? null : key;
+            selectedGroupId = null;
+        } else {
+            selectedGroupId = null;
+            selectedSupplierName = null;
+        }
+        applyFilters();
+    }
+
+    // Trata também espaços vazios fora da área de plotagem, onde o onClick
+    // do Chart.js não é chamado (eixos, margens e espaço entre gráficos).
+    chartsView.addEventListener('click', event => {
+        const canvas = event.target.closest('canvas');
+        const type = canvas?.id === 'groupChart' ? 'group'
+            : canvas?.id === 'supplierChart' ? 'supplier' : null;
+        const chart = type === 'group' ? charts.groupChart
+            : type === 'supplier' ? charts.supplierChart : null;
+        if (chart) {
+            const hits = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false);
+            const key = hits.length ? chart.data.labels[hits[0].index] : null;
+            // Os rótulos de grupos são nomes, mas a filtragem usa os IDs.
+            const filterKey = type === 'group' && hits.length
+                ? chart.data.datasets[0].groupIds[hits[0].index] : key;
+            selectFinancialFilter(type, filterKey);
+        } else if (selectedGroupId !== null || selectedSupplierName !== null) {
+            selectFinancialFilter(null, null);
+        }
+    });
 
     function renderCharts(custoPorGrupo, custoPorFornecedor) {
         // Destruir gráficos existentes
@@ -217,6 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     labels: groupLabels,
                     datasets: [{
                         label: 'Custo por Grupo',
+                        groupIds,
                         data: groupValues,
                         backgroundColor: [
                             'rgba(59, 130, 246, 0.7)', 'rgba(239, 68, 68, 0.7)', 'rgba(16, 185, 129, 0.7)',
@@ -232,36 +264,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    onClick: (event, elements) => {
-                        if (elements.length > 0) {
-                            const index = elements[0].index;
-                            const clickedGroupId = groupIds[index];
-
-                            if (selectedGroupId === clickedGroupId) {
-                                selectedGroupId = null; // Toggle off
-                            } else {
-                                selectedGroupId = clickedGroupId; // Select
-                            }
-
-                            applyFilters();
-                            // Se a tabela estiver visivel, deve atualizar visualmente tambem (opcional, já que toggle chama updateToggleUI que chama applyFilters)
-                            // Se quisermos que o gráfico de feedback visual de seleção, seria mais complexo com Chart.js padrão (precisaria mudar cores do dataset)
-                            // Por enquanto, apenas filtra.
-
-                            // Força update da tabela se estiver no modo tabela
-                            if (financialToggle.checked) {
-                                renderFinancialTable(obraInfo.orcado, obraInfo.negociado, custoPorGrupo, obraInfo.vendido);
-                            }
-                        } else {
-                            // Clicked outside segments (background) -> Clear filter
-                            selectedGroupId = null;
-                            applyFilters();
-
-                            if (financialToggle.checked) {
-                                renderFinancialTable(obraInfo.orcado, obraInfo.negociado, custoPorGrupo, obraInfo.vendido);
-                            }
-                        }
-                    },
                     plugins: {
                         legend: { position: 'bottom' },
                         tooltip: {
@@ -659,7 +661,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            return codigoMatch && descricaoMatch && grupoMatch;
+            const fornecedorMatch = selectedSupplierName === null || item.fornecedor === selectedSupplierName;
+            return codigoMatch && descricaoMatch && grupoMatch && fornecedorMatch;
         });
         renderTabelaItens(filteredItens);
     }
