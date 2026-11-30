@@ -603,18 +603,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
 
-        // Sort logic
-        itens.sort((a, b) => {
-            let valA = a[sortState.column] || '';
-            let valB = b[sortState.column] || '';
-
-            if (typeof valA === 'string') valA = valA.toLowerCase();
-            if (typeof valB === 'string') valB = valB.toLowerCase();
-
-            if (valA < valB) return sortState.direction === 'asc' ? -1 : 1;
-            if (valA > valB) return sortState.direction === 'asc' ? 1 : -1;
-            return 0;
-        });
 
         tabelaBody.innerHTML = '';
         itens.forEach(item => {
@@ -639,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function applyFilters() {
+    function getFilteredSortedItems() {
         const codigoFilter = filterCodigo.value.toLowerCase();
         const descricaoFilter = filterDescricao.value.toLowerCase();
 
@@ -664,7 +652,24 @@ document.addEventListener('DOMContentLoaded', () => {
             const fornecedorMatch = selectedSupplierName === null || item.fornecedor === selectedSupplierName;
             return codigoMatch && descricaoMatch && grupoMatch && fornecedorMatch;
         });
-        renderTabelaItens(filteredItens);
+        // Sort logic
+        filteredItens.sort((a, b) => {
+            let valA = a[sortState.column] || '';
+            let valB = b[sortState.column] || '';
+
+            if (typeof valA === 'string') valA = valA.toLowerCase();
+            if (typeof valB === 'string') valB = valB.toLowerCase();
+
+            if (valA < valB) return sortState.direction === 'asc' ? -1 : 1;
+            if (valA > valB) return sortState.direction === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        return filteredItens;
+    }
+
+    function applyFilters() {
+        renderTabelaItens(getFilteredSortedItems());
     }
 
     function updateToggleUI() {
@@ -721,28 +726,41 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function exportToExcel() {
-        if (activeDataset.length === 0) {
-            alert("Não há itens para exportar.");
+        // Usa exatamente os mesmos filtros e a mesma ordenação da tabela.
+        const itens = getFilteredSortedItems();
+        if (itens.length === 0) {
+            alert("Não há itens para exportar com os filtros atuais.");
             return;
         }
-        const dataForExport = activeDataset.map(item => ({
-            'Código': item.codigo, 'Descrição': item.descricao, 'UN': item.un, 'Cor': item.cor,
-            'Fornecedor': item.fornecedor, 'Grupo': item.grupo, 'Aplicações': item.aplicacoes,
-            'Qtde': item.qtde, 'Observação': item.observacao, 'Valor Médio': item.valorMedio,
-            'Valor Total': item.valorTotal
-        }));
-        const worksheet = XLSX.utils.json_to_sheet([]);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.sheet_add_aoa(worksheet, [[`Código da Obra: ${obraInfo.codigo}`]], { origin: 'A1' });
-        XLSX.utils.sheet_add_aoa(worksheet, [[`Nome da Obra: ${obraInfo.nome}`]], { origin: 'A2' });
-        const tipoListagem = viewToggle.checked ? "Reservas" : "Itens Utilizados";
-        XLSX.utils.sheet_add_aoa(worksheet, [[`Listagem: ${tipoListagem}`]], { origin: 'A3' });
-        XLSX.utils.sheet_add_json(worksheet, dataForExport, { origin: 'A5', skipHeader: false });
-        worksheet['!cols'] = [
-            { wch: 15 }, { wch: 40 }, { wch: 8 }, { wch: 15 }, { wch: 25 },
-            { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 40 }, { wch: 15 }, { wch: 15 }
-        ];
-        XLSX.writeFile(workbook, `${tipoListagem}_Obra_${obraInfo.codigo}_${obraInfo.nome}.xlsx`);
+        if (typeof XLSX === 'undefined' || !XLSX.utils || typeof XLSX.writeFile !== 'function') {
+            alert("Não foi possível carregar o recurso de exportação Excel. Atualize a página e tente novamente.");
+            return;
+        }
+
+        try {
+            const dataForExport = itens.map(item => ({
+                'Código': item.codigo, 'Descrição': item.descricao, 'UN': item.un, 'Cor': item.cor,
+                'Fornecedor': item.fornecedor, 'Grupo': item.grupo, 'Aplicações': item.aplicacoes,
+                'Qtde': item.qtde, 'Observação': item.observacao, 'Valor Médio': item.valorMedio,
+                'Valor Total': item.valorTotal
+            }));
+            const worksheet = XLSX.utils.json_to_sheet([]);
+            const workbook = XLSX.utils.book_new();
+            const tipoListagem = viewToggle.checked ? "Reservas" : "Itens Utilizados";
+            XLSX.utils.sheet_add_aoa(worksheet, [[`Código da Obra: ${obraInfo.codigo}`]], { origin: 'A1' });
+            XLSX.utils.sheet_add_aoa(worksheet, [[`Nome da Obra: ${obraInfo.nome}`]], { origin: 'A2' });
+            XLSX.utils.sheet_add_aoa(worksheet, [[`Listagem: ${tipoListagem}`]], { origin: 'A3' });
+            XLSX.utils.sheet_add_json(worksheet, dataForExport, { origin: 'A5', skipHeader: false });
+            worksheet['!cols'] = [
+                { wch: 15 }, { wch: 40 }, { wch: 8 }, { wch: 15 }, { wch: 25 },
+                { wch: 25 }, { wch: 30 }, { wch: 10 }, { wch: 40 }, { wch: 15 }, { wch: 15 }
+            ];
+            XLSX.utils.book_append_sheet(workbook, worksheet, tipoListagem);
+            XLSX.writeFile(workbook, `${tipoListagem}_Obra_${obraInfo.codigo}_${obraInfo.nome}.xlsx`);
+        } catch (error) {
+            console.error('Erro ao exportar itens da obra:', error);
+            alert("Não foi possível exportar o Excel: " + error.message);
+        }
     }
 
     filterCodigo.addEventListener('input', applyFilters);
