@@ -150,6 +150,12 @@
                             </div>
                             <select id="mov-local" class="form-control" style="grid-column: 3 / 4;" disabled><option value="">Local...</option></select>
                             <select id="mov-locacao" class="form-control" style="grid-column: 4 / 5;" disabled><option value="">Locação...</option></select>
+                            <div id="mov-cadastro-locacao-actions" style="display: none; grid-column: 3 / -1; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px;">
+                                <span id="mov-cadastro-locacao-status" role="status" style="font-size: .875rem; color: #198754;"></span>
+                                <button type="button" id="btn-mov-cadastrar-locacao" class="btn" style="background-color: #6c757d; color: white; padding: 6px 12px;">
+                                    <span aria-hidden="true">+</span> Cadastrar Locação
+                                </button>
+                            </div>
 
                             <p class="auto-filled-field"><strong>Código:</strong> <span id="mov-codigo-display">-</span></p>
                             <p class="auto-filled-field"><strong>Descrição:</strong> <span id="mov-descricao-display">-</span></p>
@@ -480,7 +486,7 @@
     <script src="https://unpkg.com/imask"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script type="module" src="js/main.js"></script>
-    <script type="module" src="js/movimentacoes.js?v=4"></script>
+    <script type="module" src="js/movimentacoes.js?v=5"></script>
     <script type="module" src="js/global-search.js"></script>
     <script> feather.replace() </script>
 
@@ -512,6 +518,37 @@
             </div>
             <div class="modal-footer">
                 <button id="btn-confirmar-correcoes" class="btn btn-success">Importar Itens Corrigidos</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cadastro de locação na entrada (independente da transferência) -->
+    <div id="mov-cadastro-locacao-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="mov-cadastro-locacao-title" style="display: none;">
+        <div class="modal-content mob-modal-fit" style="max-width: 560px;">
+            <div class="modal-header">
+                <h3 id="mov-cadastro-locacao-title">Cadastrar Locação</h3>
+                <button type="button" id="mov-cadastro-locacao-close" class="close-button" aria-label="Fechar" style="border: 0; background: transparent;">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="mov-cadastro-locacao-produto" style="margin-bottom: 15px; font-weight: 500;"></p>
+                <form id="mov-cadastro-locacao-form">
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid #eee; padding-top: 15px;">
+                        <div style="flex: 1 1 180px; min-width: 0;">
+                            <label for="mov-cadastro-locacao-input">Locação</label>
+                            <input type="text" id="mov-cadastro-locacao-input" class="form-control locacao-input" placeholder="1-A-01-B" maxlength="8" autocomplete="off">
+                            <small style="color: #6c757d;">1, 1-A, 1-A-01 ou 1-A-01-B</small>
+                        </div>
+                        <div style="flex: 1 1 180px; min-width: 0;">
+                            <label for="mov-cadastro-locacao-local">Local</label>
+                            <select id="mov-cadastro-locacao-local" class="form-control local-select" required><option value="">Selecione o Local...</option></select>
+                        </div>
+                    </div>
+                    <p id="mov-cadastro-locacao-error" role="alert" style="color: #dc3545; margin: 10px 0;"></p>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px;">
+                        <button type="button" id="mov-cadastro-locacao-cancel" class="btn" style="background-color: #6c757d; color: white;">Cancelar</button>
+                        <button type="submit" id="mov-cadastro-locacao-save" class="btn btn-success">Salvar Locação</button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>

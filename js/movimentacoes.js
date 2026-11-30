@@ -220,7 +220,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         locacaoSelect.innerHTML = '<option value="">Carregando...</option>';
 
         if (product && selectedLocalId) {
-            const locacoesFiltradas = product.locacoes.filter(l => l.localId === selectedLocalId);
+            const locacoesFiltradas = (product.locacoes || []).filter(l => l.localId === selectedLocalId);
             locacaoSelect.innerHTML = '<option value="">Locação...</option>';
             locacoesFiltradas.forEach(loc => {
                 const option = document.createElement('option');
@@ -251,6 +251,186 @@ document.addEventListener('DOMContentLoaded', async function() {
         updateLocacaoRequirement();
     });
 
+    // Atualiza apenas os campos de endereço, sem limpar quantidade, NF ou custos.
+    function populateMovementLocations(product, preferredLocalId = '', preferredLocacao = null) {
+        localSelect.innerHTML = '<option value="">Local...</option>';
+        localSelect.disabled = true;
+        locacaoSelect.innerHTML = '<option value="">Locação...</option>';
+        locacaoSelect.disabled = true;
+        const locations = Array.isArray(product?.locacoes) ? product.locacoes : [];
+        for (const localId of new Set(locations.map(l => l.localId).filter(Boolean))) {
+            const option = document.createElement('option');
+            option.value = localId;
+            option.textContent = configData.locais?.[localId]?.nome || 'Desconhecido';
+            localSelect.appendChild(option);
+        }
+        if (localSelect.options.length > 1) {
+            localSelect.disabled = false;
+            localSelect.selectedIndex = 1;
+            if (preferredLocalId && Array.from(localSelect.options).some(o => o.value === preferredLocalId)) {
+                localSelect.value = preferredLocalId;
+            }
+            populateLocacoes(product, localSelect.value);
+            if (preferredLocacao !== null) {
+                const value = preferredLocacao === '' ? '_EMPTY_' : preferredLocacao;
+                if (Array.from(locacaoSelect.options).some(o => o.value === value)) {
+                    locacaoSelect.value = value;
+                }
+            }
+        }
+        updateLocacaoRequirement();
+    }
+
+    const quickLocationActions = document.getElementById('mov-cadastro-locacao-actions');
+    const quickLocationButton = document.getElementById('btn-mov-cadastrar-locacao');
+    const quickLocationStatus = document.getElementById('mov-cadastro-locacao-status');
+    const quickLocationModal = document.getElementById('mov-cadastro-locacao-modal');
+    const quickLocationForm = document.getElementById('mov-cadastro-locacao-form');
+    const quickLocationInput = document.getElementById('mov-cadastro-locacao-input');
+    const quickLocationLocal = document.getElementById('mov-cadastro-locacao-local');
+    const quickLocationError = document.getElementById('mov-cadastro-locacao-error');
+    const quickLocationSave = document.getElementById('mov-cadastro-locacao-save');
+    const quickLocationClose = document.getElementById('mov-cadastro-locacao-close');
+    const quickLocationCancel = document.getElementById('mov-cadastro-locacao-cancel');
+    let quickLocationProductId = '';
+    let quickLocationSaving = false;
+
+    // Mesma máscara e formatos parciais permitidos no cadastro de Produtos.
+    const quickLocationDefinitions = { L: { mask: /[A-Z]/ } };
+    const quickLocationMask = IMask(quickLocationInput, {
+        mask: [
+            { mask: '0' },
+            { mask: '0-L', definitions: quickLocationDefinitions },
+            { mask: '0-L-00', definitions: quickLocationDefinitions },
+            { mask: '0-L-00-L', definitions: quickLocationDefinitions }
+        ],
+        prepare: str => str.toUpperCase()
+    });
+    const quickLocationPattern = /^[0-9](-[A-Z](-[0-9]{2}(-[A-Z])?)?)?$/;
+
+    function selectedQuickLocationProduct() {
+        const id = document.getElementById('mov-produto-id').value;
+        const product = productsMap[id];
+        const search = document.getElementById('mov-produto-search').value;
+        return product && search === `${product.codigo} - ${product.descricao}` ? product : null;
+    }
+
+    function updateQuickLocationAction(product) {
+        quickLocationActions.style.display = toggle.checked && product && selectedQuickLocationProduct() ? 'flex' : 'none';
+        quickLocationStatus.textContent = '';
+    }
+
+    function closeQuickLocation() {
+        if (quickLocationSaving) return;
+        quickLocationModal.style.display = 'none';
+        quickLocationProductId = '';
+        quickLocationButton.focus();
+    }
+
+    quickLocationButton.addEventListener('click', () => {
+        const product = selectedQuickLocationProduct();
+        if (!toggle.checked || !product) return;
+        quickLocationProductId = document.getElementById('mov-produto-id').value;
+        quickLocationForm.reset();
+        quickLocationMask.value = '';
+        quickLocationError.textContent = '';
+        quickLocationLocal.innerHTML = '<option value="">Selecione o Local...</option>';
+        for (const [id, data] of Object.entries(configData.locais || {})) {
+            const option = document.createElement('option');
+            option.value = id;
+            option.textContent = data.nome;
+            quickLocationLocal.appendChild(option);
+        }
+        if (localSelect.value && configData.locais?.[localSelect.value]) {
+            quickLocationLocal.value = localSelect.value;
+        }
+        document.getElementById('mov-cadastro-locacao-produto').textContent = `${product.codigo} - ${product.descricao}`;
+        quickLocationSave.disabled = quickLocationLocal.options.length <= 1;
+        if (quickLocationSave.disabled) quickLocationError.textContent = 'Nenhum Local cadastrado. Cadastre um Local em Configurações primeiro.';
+        quickLocationModal.style.display = 'block';
+        quickLocationInput.focus();
+    });
+    quickLocationClose.addEventListener('click', closeQuickLocation);
+    quickLocationCancel.addEventListener('click', closeQuickLocation);
+    quickLocationModal.addEventListener('click', event => {
+        if (event.target === quickLocationModal) closeQuickLocation();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && quickLocationModal.style.display === 'block') closeQuickLocation();
+    });
+    document.getElementById('mov-produto-search').addEventListener('input', () => {
+        updateQuickLocationAction(selectedQuickLocationProduct());
+    });
+
+    quickLocationForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (quickLocationSaving) return;
+        const productId = quickLocationProductId;
+        const selected = selectedQuickLocationProduct();
+        const localId = quickLocationLocal.value;
+        const locacao = quickLocationInput.value.trim().toUpperCase();
+        if (!toggle.checked || !selected || document.getElementById('mov-produto-id').value !== productId) {
+            quickLocationError.textContent = 'O produto da entrada mudou. Feche o cadastro e selecione o produto novamente.';
+            return;
+        }
+        if (!localId || !configData.locais?.[localId]) {
+            quickLocationError.textContent = 'Selecione um Local válido.';
+            return;
+        }
+        // Assim como em Produtos, um Local pode ter endereço vazio.
+        if (locacao && !quickLocationPattern.test(locacao)) {
+            quickLocationError.textContent = 'Formato inválido. Use 1, 1-A, 1-A-01 ou 1-A-01-B.';
+            return;
+        }
+        quickLocationSaving = true;
+        quickLocationError.textContent = '';
+        quickLocationSave.disabled = true;
+        quickLocationClose.disabled = true;
+        quickLocationCancel.disabled = true;
+        quickLocationSave.textContent = 'Salvando...';
+        quickLocationInput.disabled = true;
+        quickLocationLocal.disabled = true;
+        try {
+            const productRef = doc(db, 'produtos', productId);
+            const updatedProduct = await runTransaction(db, async transaction => {
+                const productDoc = await transaction.get(productRef);
+                const localDoc = await transaction.get(doc(db, 'locais', localId));
+                if (!productDoc.exists() || productDoc.data().arquivado === true) {
+                    throw new Error('Produto não encontrado ou arquivado.');
+                }
+                if (!localDoc.exists()) throw new Error('O Local selecionado não existe mais.');
+                const data = productDoc.data();
+                const locations = Array.isArray(data.locacoes) ? data.locacoes : [];
+                if (locations.some(l => l.localId === localId && String(l.locacao || '').toUpperCase() === locacao)) {
+                    throw new Error('Esta locação já está cadastrada para o produto neste Local.');
+                }
+                const locacoes = [...locations, { localId, locacao, estoque: 0 }];
+                // Não altera estoque geral, saldos existentes, custos ou histórico.
+                transaction.update(productRef, { locacoes });
+                return { ...data, locacoes, id: productId };
+            });
+            productsMap[productId] = updatedProduct;
+            if (toggle.checked && selectedQuickLocationProduct() && document.getElementById('mov-produto-id').value === productId) {
+                populateMovementLocations(updatedProduct, localId, locacao);
+                quickLocationStatus.textContent = 'Locação cadastrada e selecionada.';
+            }
+            quickLocationModal.style.display = 'none';
+            quickLocationProductId = '';
+            quickLocationButton.focus();
+        } catch (error) {
+            console.error('Erro ao cadastrar locação na entrada:', error);
+            quickLocationError.textContent = error.message || 'Não foi possível salvar. Tente novamente.';
+        } finally {
+            quickLocationSaving = false;
+            quickLocationSave.disabled = false;
+            quickLocationClose.disabled = false;
+            quickLocationCancel.disabled = false;
+            quickLocationSave.textContent = 'Salvar Locação';
+            quickLocationInput.disabled = false;
+            quickLocationLocal.disabled = false;
+        }
+    });
+
     async function updateProductInfo() {
         const productId = document.getElementById('mov-produto-id').value;
         const product = productsMap[productId];
@@ -271,22 +451,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             document.getElementById('mov-descricao-display').textContent = product.descricao;
             document.getElementById('mov-un-display').textContent = product.un;
 
-            // Populate locais
-            if (product.locacoes && product.locacoes.length > 0) {
-                const locaisUnicos = [...new Set(product.locacoes.map(l => l.localId))];
-                localSelect.innerHTML = '<option value="">Local...</option>';
-                locaisUnicos.forEach(localId => {
-                    const localNome = configData.locais[localId]?.nome || 'Desconhecido';
-                    localSelect.innerHTML += `<option value="${localId}">${localNome}</option>`;
-                });
-                localSelect.disabled = false;
-
-                // Pre-seleciona o primeiro local e dispara a populacao de locacoes
-                if (localSelect.options.length > 1) {
-                    localSelect.selectedIndex = 1;
-                    populateLocacoes(product, localSelect.value);
-                }
-            }
+            populateMovementLocations(product);
 
             // --- Handle Unit Selection Dropdown ---
             if (isEntrada && product.conversaoId && configData.conversoes[product.conversaoId]) {
@@ -311,6 +476,7 @@ document.addEventListener('DOMContentLoaded', async function() {
             document.getElementById('mov-un-display').textContent = '-';
         }
 
+        updateQuickLocationAction(product);
         const isSobra = product && product.isSobra === true;
         const costFields = ['mov-valor-unitario', 'mov-icms', 'mov-ipi', 'mov-frete'];
         const quantField = document.getElementById('mov-quantidade');
@@ -1029,7 +1195,6 @@ document.addEventListener('DOMContentLoaded', async function() {
                     // regra de Implementação segura também contra submissões concorrentes.
                     const updateProdutoEntrada = { teveEntrada: true };
                     if (tipoEntradaConfig && tipoEntradaConfig.movimenta_estoque == true) {
-                        const localSelecionado = document.getElementById('mov-local').value;
                         if (localSelecionado) {
                             // Se um local (e, por extensão, uma locação) for selecionado, atualiza o estoque nessa locação
                             const locacaoIndex = locacoes.findIndex(l => l.localId === localSelecionado && l.locacao === locacaoSelecionada);
@@ -1070,7 +1235,8 @@ document.addEventListener('DOMContentLoaded', async function() {
                     const movementData = {
                         tipo: 'entrada',
                         productId,
-                        locacao: locacaoSelecionada, // Campo novo
+                        locacao: locacaoSelecionada,
+                        localId: localSelecionado,
                         un_compra: selectedUnit || productData.un, // Salva a unidade de compra selecionada
                         data: serverTimestamp(),
                         tipo_entradaId: tipoEntradaId,
