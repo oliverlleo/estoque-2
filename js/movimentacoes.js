@@ -995,7 +995,15 @@ document.addEventListener('DOMContentLoaded', async function() {
             const qtyCompra = mov.quantidade_compra ? Number(mov.quantidade_compra).toFixed(4) : null;
             const qtyEstoque = mov.quantidade ? Number(mov.quantidade).toFixed(4) : null;
 
-            if (mov.tipo === 'entrada' && qtyCompra && mov.un_compra && qtyCompra !== qtyEstoque) {
+            const nfFracionavel = mov.tipo === 'entrada' &&
+                mov.observacao?.includes('Importado via XML') && unidadeFracionavelNfe(standardUnit);
+            if (nfFracionavel) {
+                const compra = Number(mov.quantidade_compra);
+                const estoque = Number(mov.quantidade);
+                quantidadeCellHtml = compra > 0 && mov.un_compra && compra !== estoque
+                    ? `${formatarQuantidadeNfe(compra)} ${mov.un_compra} <span style="color: red; font-weight: bold;">&rarr;</span> ${formatarQuantidadeNfe(estoque)} ${standardUnit}`
+                    : formatarQuantidadeNfe(estoque);
+            } else if (mov.tipo === 'entrada' && qtyCompra && mov.un_compra && qtyCompra !== qtyEstoque) {
                 quantidadeCellHtml = `${Number(mov.quantidade_compra).toLocaleString('pt-BR')} ${mov.un_compra} <span style="color: red; font-weight: bold;">&rarr;</span> ${Number(mov.quantidade).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} ${standardUnit}`;
             } else {
                 quantidadeCellHtml = Number(mov.quantidade).toLocaleString('pt-BR');
@@ -2383,6 +2391,44 @@ document.addEventListener('DOMContentLoaded', async function() {
         updateTotalValue(); // Calcula o valor total inicial
     }
 
+    // Política da NF-e: a unidade ESTOCÁVEL define se a quantidade pode ser fracionada.
+    // Unidades desconhecidas mantêm o comportamento conservador de exigir inteiros.
+    function unidadeFracionavelNfe(unidade) {
+        const normalizada = String(unidade || '').normalize('NFKD')
+            .replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[\s.]/g, '');
+        return new Set([
+            'M2', 'M^2', 'METROQUADRADO', 'METROSQUADRADOS',
+            'M3', 'M^3', 'METROCUBICO', 'METROSCUBICOS',
+            'M', 'MT', 'METRO', 'METROS', 'METROLINEAR', 'METROSLINEARES',
+            'CM', 'MM', 'KM', 'KG', 'KGS', 'QUILO', 'QUILOS', 'QUILOGRAMA', 'QUILOGRAMAS',
+            'G', 'GR', 'GRAMA', 'GRAMAS', 'MG', 'T', 'TON', 'TONELADA', 'TONELADAS',
+            'L', 'LT', 'LITRO', 'LITROS', 'ML'
+        ]).has(normalizada);
+    }
+
+    function quantidadePositivaNfe(quantidade) {
+        return Number.isFinite(quantidade) && quantidade > 0;
+    }
+
+    function normalizarQuantidadeConvertidaNfe(quantidade, unidade, houveConversao) {
+        // Não arredonda medidas fracionáveis nem valores digitados diretamente.
+        if (!houveConversao || unidadeFracionavelNfe(unidade) || !quantidadePositivaNfe(quantidade)) return quantidade;
+        const inteiro = Math.round(quantidade);
+        // Apenas resíduos de ponto flutuante produzidos por uma conversão.
+        const tolerancia = Math.min(1e-9, Number.EPSILON * Math.max(1, Math.abs(quantidade)) * 4);
+        return inteiro > 0 && Number.isSafeInteger(inteiro) && Math.abs(quantidade - inteiro) <= tolerancia
+            ? inteiro : quantidade;
+    }
+
+    function quantidadeEstoqueValidaNfe(quantidade, unidade) {
+        return quantidadePositivaNfe(quantidade) &&
+            (unidadeFracionavelNfe(unidade) || Number.isSafeInteger(quantidade));
+    }
+
+    function formatarQuantidadeNfe(quantidade) {
+        return Number(quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 20 });
+    }
+
     btnConfirmarXmlImport.addEventListener('click', async () => {
         const loader = document.getElementById('xml-import-loader');
         const nf = document.getElementById('xml-nfe-numero').value;
@@ -2419,8 +2465,19 @@ document.addEventListener('DOMContentLoaded', async function() {
                 if (!productId) continue;
 
                 const produto = productsMap[productId];
-                const quantidadeInformada = parseFloat(row.cells[3].querySelector('input').value);
+                if (!produto) {
+                    erroCount++;
+                    falhas.push('Produto não encontrado no cadastro. Atualize a página.');
+                    continue;
+                }
+                const quantidadeInformada = Number(row.cells[3].querySelector('input').value);
+                if (!quantidadePositivaNfe(quantidadeInformada)) {
+                    erroCount++;
+                    falhas.push(`Produto ${produto.codigo}: informe uma quantidade maior que zero e válida.`);
+                    continue;
+                }
                 let quantidadeParaEstoque = quantidadeInformada;
+                let houveConversao = false;
 
                 // Lógica de Conversão
                 if (produto.conversaoId) {
@@ -2430,6 +2487,7 @@ document.addEventListener('DOMContentLoaded', async function() {
                         const fator_qtd_padrao = parseFloat(String(regra.qtd_padrao).replace(',', '.'));
                         if (fator_qtd_compra > 0) {
                             quantidadeParaEstoque = (quantidadeInformada / fator_qtd_compra) * fator_qtd_padrao;
+                            houveConversao = true;
                         }
                     }
                 }
@@ -2449,7 +2507,13 @@ document.addEventListener('DOMContentLoaded', async function() {
                     nItem: row.dataset.nItem
                 };
 
-                if (quantidadeParaEstoque % 1 !== 0) {
+                quantidadeParaEstoque = normalizarQuantidadeConvertidaNfe(quantidadeParaEstoque, produto.un, houveConversao);
+                if (!quantidadePositivaNfe(quantidadeParaEstoque)) {
+                    erroCount++;
+                    falhas.push(`Produto ${produto.codigo}: a quantidade após conversão é inválida. Confira a regra de conversão.`);
+                    continue;
+                }
+                if (!quantidadeEstoqueValidaNfe(quantidadeParaEstoque, produto.un)) {
                     itemData.quantidadeCalculada = quantidadeParaEstoque;
                     itensComProblema.push(itemData);
                 } else {
@@ -2471,6 +2535,9 @@ document.addEventListener('DOMContentLoaded', async function() {
 
             // Exibir modal se houver itens com problema
             if (itensComProblema.length > 0) {
+                if (erroCount > 0) {
+                    alert(`${sucessoCount} produto(s) importado(s). ${erroCount} falharam:\n- ${falhas.join('\n- ')}`);
+                }
                 exibirModalCorrecao(itensComProblema, nf);
             }
 
@@ -2499,6 +2566,11 @@ document.addEventListener('DOMContentLoaded', async function() {
             }
 
             const productData = productDoc.data();
+            // Revalida com a unidade atual do produto antes de gravar estoque e custo.
+            if (!quantidadePositivaNfe(item.quantidadeInformada) ||
+                !quantidadeEstoqueValidaNfe(item.quantidadeParaEstoque, productData.un)) {
+                throw new Error(`Quantidade incompatível com a unidade estocável "${productData.un || 'não definida'}".`);
+            }
 
             // 1. Calcula Estoque Atual (Total)
             let estoqueAtual = 0;
@@ -2574,8 +2646,8 @@ document.addEventListener('DOMContentLoaded', async function() {
             row.innerHTML = `
                 <td>${item.productData.codigo}</td>
                 <td>${item.productData.descricao}</td>
-                <td>${item.quantidadeCalculada.toFixed(4)}</td>
-                <td><input type="number" class="form-control" value="${Math.round(item.quantidadeCalculada)}"></td>
+                <td>${formatarQuantidadeNfe(item.quantidadeCalculada)}</td>
+                <td><input type="number" min="1" step="1" required class="form-control" value="${Math.max(1, Math.round(item.quantidadeCalculada))}"></td>
                 <td><button class="btn btn-delete btn-remover-item-correcao">Remover</button></td>
             `;
         });
@@ -2606,9 +2678,9 @@ document.addEventListener('DOMContentLoaded', async function() {
             for (const row of rows) {
                 const index = parseInt(row.dataset.itemIndex, 10);
                 const item = itensComProblema[index];
-                const novaQuantidade = parseInt(row.querySelector('input').value, 10);
+                const novaQuantidade = Number(row.querySelector('input').value);
 
-                if (isNaN(novaQuantidade) || novaQuantidade <= 0) {
+                if (!Number.isSafeInteger(novaQuantidade) || novaQuantidade <= 0) {
                     erroCount++;
                     falhas.push(`Produto ${item.productData.codigo}: Quantidade corrigida é inválida.`);
                     continue;
