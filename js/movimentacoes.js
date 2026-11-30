@@ -316,7 +316,9 @@ document.addEventListener('DOMContentLoaded', async function() {
     }
 
     function updateQuickLocationAction(product) {
-        quickLocationActions.style.display = toggle.checked && product && selectedQuickLocationProduct() ? 'flex' : 'none';
+        const showQuickLocation = Boolean(toggle.checked && product && selectedQuickLocationProduct());
+        quickLocationActions.style.display = showQuickLocation ? 'flex' : 'none';
+        localSelect.ownerDocument.getElementById('mov-locacao-field').classList.toggle('has-quick-location', showQuickLocation);
         quickLocationStatus.textContent = '';
     }
 
