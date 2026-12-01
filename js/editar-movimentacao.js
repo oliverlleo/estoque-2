@@ -13,7 +13,7 @@ import {
 import {
     normalizarTexto,
     obterDataEfetivaMovimento,
-    obterTimestampMillis
+    obterTimestampMillis, calcularCustoMedioMovel, obterIdsInventario
 } from './custo-medio.js';
 
 const EDITOR_ID = 'movimentacao-editor-integrado';
@@ -61,7 +61,7 @@ function escapeHtml(valor) {
 }
 
 function movimentoTemConversaoReal(mov, produto = null) {
-    if (!mov || mov.tipo !== 'entrada') return false;
+    if (!mov || mov.tipo !== 'entrada' || entradaEhInventario(mov)) return false;
 
     const produtoMov = produto || cache.produtos[mov.productId] || {};
     const conversaoId = texto(produtoMov.conversaoId);
@@ -195,20 +195,27 @@ function garantirModal() {
                             <select class="editor-input" id="editor-locacao"></select>
                         </div>
                         <div>
-                            <label>Quantidade no estoque</label>
+                            <label id="editor-quantidade-label">Quantidade no estoque</label>
                             <input class="editor-input" id="editor-quantidade" type="number" min="0.0000001" step="any" required>
                         </div>
                         <div id="editor-qtd-compra-wrap">
                             <label>Quantidade de compra</label>
                             <input class="editor-input" id="editor-quantidade-compra" type="number" min="0.0000001" step="any">
                         </div>
+                        <div class="editor-full" id="editor-corrigir-inventario-wrap" style="display:none;">
+                            <label style="display:flex;align-items:center;gap:8px;font-size:.9rem;">
+                                <input type="checkbox" id="editor-corrigir-inventario">
+                                Corrigir também o custo desta entrada de inventário
+                            </label>
+                            <small>Use somente para corrigir um valor histórico errado. O custo informado será preservado nos recálculos futuros.</small>
+                        </div>
                         <div id="editor-total-wrap">
                             <label>Custo total da entrada</label>
-                            <input class="editor-input" id="editor-custo-total" type="number" min="0" step="0.01">
+                            <input class="editor-input" id="editor-custo-total" type="number" min="0" step="any">
                         </div>
                         <div id="editor-unitario-wrap">
                             <label>Valor unitário da entrada</label>
-                            <input class="editor-input" id="editor-valor-unitario" type="number" min="0" step="0.000001">
+                            <input class="editor-input" id="editor-valor-unitario" type="number" min="0" step="any">
                         </div>
                         <div id="editor-icms-wrap">
                             <label>ICMS total</label>
@@ -270,14 +277,14 @@ function garantirModal() {
         const qtd = numeroPositivo(qtdCompra.value);
         const valor = numero(unitario.value);
         const adicionais = numero(icms.value) + numero(ipi.value) + numero(frete.value);
-        total.value = Math.max(0, qtd * valor + adicionais).toFixed(2);
+        total.value = String(Math.max(0, qtd * valor + adicionais));
     };
     const recalcularUnitario = () => {
         if (!movimentoAtual || movimentoAtual.tipo !== 'entrada') return;
         const qtd = numeroPositivo(qtdCompra.value);
         if (qtd <= 0) return;
         const adicionais = numero(icms.value) + numero(ipi.value) + numero(frete.value);
-        unitario.value = Math.max(0, (numero(total.value) - adicionais) / qtd).toFixed(6);
+        unitario.value = String(Math.max(0, (numero(total.value) - adicionais) / qtd));
     };
 
     [unitario, qtdCompra, icms, ipi, frete].forEach(el => el.addEventListener('input', recalcularTotal));
@@ -293,6 +300,9 @@ function garantirModal() {
     });
 
     total.addEventListener('input', recalcularUnitario);
+    modal.querySelector('#editor-corrigir-inventario').addEventListener('change', () => {
+        if (movimentoAtual) configurarCamposPorTipo(movimentoAtual);
+    });
 
     return modal;
 }
@@ -332,7 +342,13 @@ function preencherSubtipos(mov) {
             select.appendChild(option);
         });
     select.value = mov.tipo === 'entrada' ? (mov.tipo_entradaId || '') : (mov.tipo_saidaId || '');
-    select.disabled = false;
+    select.disabled = mov.tipo === 'entrada' && entradaEhInventario(mov);
+    // Não trocar uma compra por inventário nesta correção: são regras contábeis distintas.
+    if (mov.tipo === 'entrada' && !entradaEhInventario(mov)) {
+        for (const option of select.options) {
+            if (normalizarTexto(cache.tiposEntrada[option.value]?.nome) === 'inventario') option.disabled = true;
+        }
+    }
 }
 
 function localKey(localId, locacao) {
@@ -443,6 +459,8 @@ function configurarCamposPorTipo(mov) {
     const entrada = mov.tipo === 'entrada';
     const saidaOuReserva = ['saida', 'reserva', 'reserva_cancelada'].includes(mov.tipo);
     const inventario = entrada && entradaEhInventario(mov);
+    const manual = inventario && modal.querySelector('#editor-corrigir-inventario').checked;
+    modal.querySelector('#editor-corrigir-inventario-wrap').style.display = inventario ? '' : 'none';
     const conversaoReal = entrada && movimentoTemConversaoReal(mov, produtoAtual);
 
     modal.dataset.conversaoReal = conversaoReal ? '1' : '0';
@@ -461,10 +479,16 @@ function configurarCamposPorTipo(mov) {
     const frete = modal.querySelector('#editor-frete');
 
     qtdCompra.disabled = entrada && !conversaoReal;
-    [total, unit, icms, ipi, frete].forEach(el => el.disabled = inventario);
-
+    [total, unit, icms, ipi, frete].forEach(el => el.disabled = inventario && !manual);
     if (inventario) {
-        mostrarMensagem('Esta é uma entrada de Inventário. O custo é derivado do custo médio vigente e será recalculado automaticamente; os campos financeiros ficam bloqueados para não quebrar a cadeia de custos.');
+        const regra = cache.conversoes[produtoAtual?.conversaoId];
+        const compra = numeroPositivo(regra?.qtd_compra);
+        const padrao = numeroPositivo(regra?.qtd_padrao);
+        const dica = compra && padrao && regra.medida_compra && regra.medida_padrao
+            ? ` Conversão cadastrada: ${compra} ${regra.medida_compra} = ${padrao} ${regra.medida_padrao}. Informe a quantidade na unidade do estoque.` : '';
+        mostrarMensagem((manual
+            ? 'Correção financeira ativada. Informe o custo total correto ou o valor unitário na unidade do estoque. A cadeia de custos será recalculada.'
+            : 'Inventário: o custo é herdado do histórico. Para corrigir um custo errado, ative a opção de correção financeira.') + dica);
     } else if (entrada && conversaoReal) {
         mostrarMensagem('Esta movimentação já possui uma conversão real registrada. O editor preserva as quantidades históricas informadas e não executa novamente nenhuma fórmula de conversão.');
     } else if (entrada) {
@@ -491,6 +515,8 @@ async function abrirEditor(mov) {
 
     modal.querySelector('#editor-produto').value = `${produtoAtual.codigo || ''} - ${produtoAtual.descricao || ''}`;
     modal.querySelector('#editor-tipo').value = tipoVisual(movimentoAtual.tipo);
+    modal.querySelector('#editor-corrigir-inventario').checked = movimentoAtual.custo_inventario_corrigido_manualmente === true;
+    modal.querySelector('#editor-quantidade-label').textContent = `Quantidade no estoque (${produtoAtual.un || 'UN'})`;
     const quantidadeAtual = numeroPositivo(movimentoAtual.quantidade);
     const conversaoReal = movimentoTemConversaoReal(movimentoAtual, produtoAtual);
     modal.querySelector('#editor-quantidade').value = quantidadeAtual || '';
@@ -504,7 +530,7 @@ async function abrirEditor(mov) {
     const qtdCompra = numeroPositivo(movimentoAtual.quantidade_compra) || numeroPositivo(movimentoAtual.quantidade);
     const custoTotalSalvo = numeroPositivo(movimentoAtual.custo_total_entrada);
     const custoCalculado = qtdCompra * numero(movimentoAtual.valor_unitario) + numero(movimentoAtual.icms) + numero(movimentoAtual.ipi) + numero(movimentoAtual.frete);
-    modal.querySelector('#editor-custo-total').value = (custoTotalSalvo || custoCalculado || 0).toFixed(2);
+    modal.querySelector('#editor-custo-total').value = String(custoTotalSalvo || custoCalculado || 0);
     modal.querySelector('#editor-nf').value = movimentoAtual.nf || '';
     modal.querySelector('#editor-requisitante').value = movimentoAtual.requisitante || '';
     modal.querySelector('#editor-observacao').value = movimentoAtual.observacao || '';
@@ -626,6 +652,7 @@ function snapshotEdicao(mov) {
         ipi: numero(mov.ipi),
         frete: numero(mov.frete),
         custo_total_entrada: numero(mov.custo_total_entrada),
+        custo_inventario_corrigido_manualmente: mov.custo_inventario_corrigido_manualmente === true,
         valorMedioHistorico: numero(mov.valorMedioHistorico),
         custoTotal: numero(mov.custoTotal),
         nf: mov.nf || '',
@@ -652,12 +679,14 @@ function camposDoFormulario(mov) {
         const ipi = numero(modal.querySelector('#editor-ipi').value);
         const frete = numero(modal.querySelector('#editor-frete').value);
         const custoTotal = numero(modal.querySelector('#editor-custo-total').value);
-        const valorUnitario = entradaEhInventario({ ...mov, tipo_entradaId: modal.querySelector('#editor-subtipo').value })
-            ? numero(mov.valor_unitario)
-            : numero(modal.querySelector('#editor-valor-unitario').value);
-        if (!entradaEhInventario({ ...mov, tipo_entradaId: modal.querySelector('#editor-subtipo').value }) && custoTotal < 0) {
-            throw new Error('O custo total não pode ser negativo.');
+        const inventario = entradaEhInventario(mov);
+        const manual = inventario && modal.querySelector('#editor-corrigir-inventario').checked;
+        const valorUnitario = inventario && !manual ? numero(mov.valor_unitario) : numero(modal.querySelector('#editor-valor-unitario').value);
+        if (manual && (!(custoTotal > 0) || valorUnitario < 0 || icms < 0 || ipi < 0 || frete < 0 ||
+            Math.abs(custoTotal - (quantidade * valorUnitario + icms + ipi + frete)) > 0.005)) {
+            throw new Error('Informe um custo total positivo e coerente com a quantidade, valor unitário, impostos e frete.');
         }
+        if (custoTotal < 0) throw new Error('O custo total não pode ser negativo.');
         return {
             quantidade,
             quantidade_compra: quantidadeCompra,
@@ -668,9 +697,13 @@ function camposDoFormulario(mov) {
             icms,
             ipi,
             frete,
-            custo_total_entrada: entradaEhInventario({ ...mov, tipo_entradaId: modal.querySelector('#editor-subtipo').value })
-                ? numero(mov.custo_total_entrada)
-                : custoTotal,
+            custo_total_entrada: inventario && !manual ? numero(mov.custo_total_entrada) : custoTotal,
+            ...(inventario ? {
+                custo_inventario_corrigido_manualmente: manual,
+                preserva_custo_medio: !manual,
+                ajuste_inventario: true,
+                ...(manual ? { valorMedioHistorico: custoTotal / quantidade } : {})
+            } : {}),
             nf: modal.querySelector('#editor-nf').value.trim(),
             observacao: modal.querySelector('#editor-observacao').value.trim()
         };
@@ -687,11 +720,24 @@ function camposDoFormulario(mov) {
     };
 }
 
+function planejarCadeiaProduto(produto, movimentos, desdeMovimentoId = null) {
+    const calculo = calcularCustoMedioMovel(movimentos, {
+        idsInventarioEntrada: obterIdsInventario(cache.tiposEntrada),
+        idsInventarioSaida: obterIdsInventario(cache.tiposSaida),
+        reconciliarHistorico: true, desdeMovimentoId
+    });
+    const porId = new Map(movimentos.map(m => [m.id, m]));
+    const correcoes = calculo.correcoesMovimentos.filter(({id, dados}) => {
+        const anterior = porId.get(id);
+        return anterior && Object.entries(dados).some(([campo, valor]) =>
+            campo !== 'custoRecalculadoPorEdicao' && anterior[campo] !== valor);
+    });
+    return { custoFinal: calculo.custoMedio || calculo.ultimoCustoMedioValido || numeroPositivo(produto.valorMedio), correcoes, alertas: calculo.alertas };
+}
+
 async function reconciliarEdicao(movId, novosDados) {
     const movRef = doc(db, 'movimentacoes', movId);
-    let productId = null;
-
-    await runTransaction(db, async transaction => {
+    const resultado = await runTransaction(db, async transaction => {
         const movSnap = await transaction.get(movRef);
         if (!movSnap.exists()) throw new Error('A movimentação foi removida por outro usuário.');
         const atual = { id: movSnap.id, ...movSnap.data() };
@@ -700,10 +746,16 @@ async function reconciliarEdicao(movId, novosDados) {
             throw new Error('A movimentação foi alterada por outro usuário. Reabra o editor e tente novamente.');
         }
 
-        productId = atual.productId;
+        const productId = atual.productId;
+        if (JSON.stringify(snapshotEdicao(atual)) !== JSON.stringify(snapshotEdicao(movimentoAtual))) {
+            throw new Error('A movimentação mudou desde a abertura. Reabra o editor.');
+        }
         const productRef = doc(db, 'produtos', productId);
         const productSnap = await transaction.get(productRef);
         if (!productSnap.exists()) throw new Error('Produto não encontrado.');
+        const historicoSnap = await getDocs(query(collection(db, 'movimentacoes'), where('productId', '==', productId)));
+        const historico = await Promise.all(historicoSnap.docs.filter(d => d.id !== movId).map(d => transaction.get(d.ref)));
+        const movimentos = historico.filter(d => d.exists()).map(d => ({ id: d.id, ...d.data() }));
         const productData = { ...productSnap.data() };
         if (Array.isArray(productData.locacoes)) {
             productData.locacoes = productData.locacoes.map(l => ({ ...l }));
@@ -731,7 +783,7 @@ async function reconciliarEdicao(movId, novosDados) {
         const qtdNova = numeroPositivo(dadosEfetivos.quantidade);
         const mexeEstoque = efeitoAntigo !== 0 || efeitoNovo !== 0;
         const localMudou = antigoLocal.tipo !== novoLocal.tipo || antigoLocal.localId !== novoLocal.localId || antigoLocal.locacao !== novoLocal.locacao;
-        const qtdMudou = !quaseIgual(qtdAntiga, qtdNova);
+        const qtdMudou = Math.abs(qtdAntiga - qtdNova) > EPSILON;
         const efeitoMudou = efeitoAntigo !== efeitoNovo;
 
         if (mexeEstoque && (qtdMudou || localMudou || efeitoMudou) && antigoLocal.ambiguo) {
@@ -739,14 +791,24 @@ async function reconciliarEdicao(movId, novosDados) {
         }
 
         if (mexeEstoque && (qtdMudou || localMudou || efeitoMudou)) {
-            aplicarDeltaEstoque(productData, antigoLocal, -efeitoAntigo * qtdAntiga);
-            aplicarDeltaEstoque(productData, novoLocal, efeitoNovo * qtdNova);
-            const updateProduto = {};
-            if (Array.isArray(productData.locacoes)) updateProduto.locacoes = productData.locacoes;
-            if (productData.estoque !== undefined) updateProduto.estoque = productData.estoque;
-            transaction.update(productRef, updateProduto);
+            if (!localMudou) aplicarDeltaEstoque(productData, antigoLocal, efeitoNovo * qtdNova - efeitoAntigo * qtdAntiga);
+            else {
+                aplicarDeltaEstoque(productData, antigoLocal, -efeitoAntigo * qtdAntiga);
+                aplicarDeltaEstoque(productData, novoLocal, efeitoNovo * qtdNova);
+            }
         }
 
+        const plano = planejarCadeiaProduto(productData, [...movimentos, movNovo], movId);
+        if (plano.correcoes.length > 450) throw new Error('Histórico muito extenso para uma correção atômica. Nenhuma alteração foi gravada.');
+        const correcaoAlvo = plano.correcoes.find(c => c.id === movId);
+        if (correcaoAlvo) Object.assign(dadosEfetivos, correcaoAlvo.dados);
+        const updateProduto = { valorMedio: plano.custoFinal, custoMedioRecalculadoEm: new Date().toISOString(), custoMedioRecalculadoPorEdicao: true };
+        if (Array.isArray(productData.locacoes)) updateProduto.locacoes = productData.locacoes;
+        if (productData.estoque !== undefined) updateProduto.estoque = productData.estoque;
+        transaction.update(productRef, updateProduto);
+        for (const correcao of plano.correcoes) {
+            if (correcao.id !== movId) transaction.update(doc(db, 'movimentacoes', correcao.id), correcao.dados);
+        }
         const antes = snapshotEdicao(atual);
         const depoisPrevisto = snapshotEdicao({ ...atual, ...dadosEfetivos });
         transaction.update(movRef, {
@@ -763,9 +825,10 @@ async function reconciliarEdicao(movId, novosDados) {
             antes,
             depois: depoisPrevisto
         });
+        return { custoFinal: plano.custoFinal, movimentosRecalculados: plano.correcoes.length };
     });
 
-    return productId;
+    return resultado;
 }
 
 
@@ -917,90 +980,7 @@ async function recalcularCadeiaProduto(productId) {
     const movimentos = movimentosSnap.docs.map(item => ({ id: item.id, ...item.data() }));
     movimentos.sort((a, b) => obterTimestampMillis(obterDataEfetivaMovimento(a)) - obterTimestampMillis(obterDataEfetivaMovimento(b)));
 
-    let quantidade = 0;
-    let valorEstoque = 0;
-    let custoMedio = 0;
-    let ultimoCustoValido = numeroPositivo(produto.valorMedio);
-    const correcoes = [];
-
-    for (const mov of movimentos) {
-        const qtd = numeroPositivo(mov.quantidade);
-        if (qtd <= 0) continue;
-
-        if (mov.tipo === 'entrada') {
-            let custoEntrada = 0;
-            if (entradaEhInventario(mov)) {
-                const herdado = custoMedio || ultimoCustoValido || numeroPositivo(mov.valorMedioHistorico) || numeroPositivo(mov.valor_unitario);
-                custoEntrada = qtd * herdado;
-                if (herdado > 0) {
-                    correcoes.push({
-                        id: mov.id,
-                        dados: {
-                            quantidade_compra: qtd,
-                            valor_unitario: herdado,
-                            valorMedioHistorico: herdado,
-                            custo_total_entrada: custoEntrada,
-                            custoRecalculadoPorEdicao: true
-                        }
-                    });
-                }
-            } else {
-                const salvo = numeroPositivo(mov.custo_total_entrada);
-                const qtdCompra = numeroPositivo(mov.quantidade_compra) || qtd;
-                const calculado = qtdCompra * numero(mov.valor_unitario) + numero(mov.icms) + numero(mov.ipi) + numero(mov.frete);
-                custoEntrada = salvo || Math.max(0, calculado);
-            }
-
-            quantidade += qtd;
-            valorEstoque += custoEntrada;
-            if (quantidade > EPSILON) {
-                custoMedio = Math.max(0, valorEstoque / quantidade);
-                if (custoMedio > 0) ultimoCustoValido = custoMedio;
-            }
-        } else if (mov.tipo === 'saida') {
-            const custoAntes = quantidade > EPSILON ? Math.max(0, valorEstoque / quantidade) : (custoMedio || ultimoCustoValido || numeroPositivo(mov.valorMedioHistorico));
-            const custoTotal = qtd * custoAntes;
-            correcoes.push({
-                id: mov.id,
-                dados: {
-                    valorMedioHistorico: custoAntes,
-                    custoTotal,
-                    custoRecalculadoPorEdicao: true
-                }
-            });
-            if (quantidade > EPSILON) {
-                valorEstoque -= custoTotal;
-                quantidade -= qtd;
-            } else {
-                quantidade -= qtd;
-            }
-            if (quantidade > EPSILON) {
-                valorEstoque = Math.max(0, valorEstoque);
-                custoMedio = valorEstoque / quantidade;
-                if (custoMedio > 0) ultimoCustoValido = custoMedio;
-            } else if (Math.abs(quantidade) <= EPSILON) {
-                quantidade = 0;
-                valorEstoque = 0;
-                custoMedio = ultimoCustoValido;
-            }
-        } else if (mov.tipo === 'reserva') {
-            const custoReserva = quantidade > EPSILON ? Math.max(0, valorEstoque / quantidade) : (custoMedio || ultimoCustoValido || numeroPositivo(mov.valorMedioHistorico));
-            if (custoReserva > 0) {
-                correcoes.push({
-                    id: mov.id,
-                    dados: {
-                        valorMedioHistorico: custoReserva,
-                        custoTotal: qtd * custoReserva,
-                        custoRecalculadoPorEdicao: true
-                    }
-                });
-            }
-        }
-    }
-
-    const custoFinal = quantidade > EPSILON
-        ? Math.max(0, valorEstoque / quantidade)
-        : (ultimoCustoValido || numeroPositivo(produto.valorMedio));
+    const { custoFinal, correcoes } = planejarCadeiaProduto(produto, movimentos);
 
     for (let i = 0; i < correcoes.length; i += 400) {
         const lote = writeBatch(db);
@@ -1033,8 +1013,14 @@ async function salvarEdicao(event) {
         await carregarCache(true);
         produtoAtual = cache.produtos[movimentoAtual.productId] || produtoAtual;
         const dados = camposDoFormulario(movimentoAtual);
-        const productId = await reconciliarEdicao(movimentoAtual.id, dados);
-        const resultado = await recalcularCadeiaProduto(productId);
+        if (dados.custo_inventario_corrigido_manualmente === true &&
+            !window.confirm('Confirmar a correção financeira deste inventário? O custo médio e os custos históricos dependentes serão recalculados.')) {
+            botao.disabled = false;
+            botao.textContent = 'Salvar e recalcular tudo';
+            configurarCamposPorTipo(movimentoAtual);
+            return;
+        }
+        const resultado = await reconciliarEdicao(movimentoAtual.id, dados);
         await carregarCache(true);
         mostrarMensagem(`Correção concluída. Custo médio atual: ${resultado.custoFinal.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}. ${resultado.movimentosRecalculados} movimentação(ões) dependente(s) foi/foram reconciliada(s).`, 'ok');
         botao.textContent = 'Concluído';

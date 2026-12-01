@@ -841,9 +841,9 @@ document.addEventListener('DOMContentLoaded', async function() {
             const custoTotal = custoUnitario * mov.quantidade;
             let valorUnitEstoque = 0;
             if (mov.tipo === 'entrada' && product.conversaoId && configData.conversoes[product.conversaoId]) {
-                const conversao = configData.conversoes[product.conversaoId];
-                const fator_qtd_compra = parseFloat(String(conversao.qtd_compra).replace(',', '.'));
-                valorUnitEstoque = fator_qtd_compra * (mov.valor_unitario || 0);
+                const qtdCompra = Number(mov.quantidade_compra) || Number(mov.quantidade);
+                const qtdEstoque = Number(mov.quantidade);
+                valorUnitEstoque = qtdEstoque > 0 ? (qtdCompra / qtdEstoque) * (Number(mov.valor_unitario) || 0) : 0;
             }
 
             const processedMov = {
@@ -1237,7 +1237,7 @@ document.addEventListener('DOMContentLoaded', async function() {
                         productId,
                         locacao: locacaoSelecionada,
                         localId: localSelecionado,
-                        un_compra: selectedUnit || productData.un, // Salva a unidade de compra selecionada
+                        un_compra: ehInventario ? productData.un : (selectedUnit || productData.un), // Inventário usa a unidade estocável
                         data: serverTimestamp(),
                         tipo_entradaId: tipoEntradaId,
                         nf: document.getElementById('mov-nf').value,

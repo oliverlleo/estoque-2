@@ -140,6 +140,8 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
     const idsInventarioEntrada = opcoes.idsInventarioEntrada || new Set();
     const idsInventarioSaida = opcoes.idsInventarioSaida || new Set();
     const gerarCorrecoes = opcoes.gerarCorrecoes === true;
+    const reconciliarHistorico = opcoes.reconciliarHistorico === true;
+    let reconciliarAgora = reconciliarHistorico && !opcoes.desdeMovimentoId;
 
     const ordenadas = [...movimentacoes].sort(
         (a, b) => obterTimestampMillis(obterDataEfetivaMovimento(a)) - obterTimestampMillis(obterDataEfetivaMovimento(b))
@@ -154,6 +156,7 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
     const linhas = [];
 
     for (const movimento of ordenadas) {
+        if (reconciliarHistorico && movimento.id === opcoes.desdeMovimentoId) reconciliarAgora = true;
         const qtd = numeroPositivo(movimento?.quantidade);
         if (qtd <= 0) continue;
 
@@ -164,15 +167,15 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
             const ehInventario = movimentoEhInventarioEntrada(movimento, idsInventarioEntrada);
             let custoEntrada = calcularCustoTotalEntrada(movimento);
 
-            if (ehInventario && custoEntrada <= 0) {
-                const custoHerdado =
-                    numeroPositivo(movimento?.valorMedioHistorico) ||
-                    numeroPositivo(movimento?.valor_unitario) ||
-                    custoMedio;
+            const manual = ehInventario && movimento.custo_inventario_corrigido_manualmente === true;
+            if (ehInventario && !manual && (reconciliarAgora || custoEntrada <= 0)) {
+                const custoHerdado = reconciliarAgora
+                    ? (custoMedio || ultimoCustoMedioValido || numeroPositivo(movimento?.valorMedioHistorico) || numeroPositivo(movimento?.valor_unitario))
+                    : (numeroPositivo(movimento?.valorMedioHistorico) || numeroPositivo(movimento?.valor_unitario) || custoMedio);
 
                 if (custoHerdado > 0) {
                     custoEntrada = qtd * custoHerdado;
-                    if (gerarCorrecoes && movimento.id) {
+                    if ((gerarCorrecoes || reconciliarAgora) && movimento.id) {
                         correcoesMovimentos.push({
                             id: movimento.id,
                             dados: {
@@ -182,7 +185,7 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
                                 custo_total_entrada: custoEntrada,
                                 ajuste_inventario: true,
                                 preserva_custo_medio: true,
-                                custo_medio_corrigido_em_migracao: true
+                                ...(reconciliarAgora ? { custoRecalculadoPorEdicao: true } : { custo_medio_corrigido_em_migracao: true })
                             }
                         });
                     }
@@ -222,6 +225,13 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
 
             custoUnitarioMovimento = custoAntesDaSaida;
             custoTotalMovimento = qtd * custoAntesDaSaida;
+            if (reconciliarAgora && movimento.id) {
+                correcoesMovimentos.push({ id: movimento.id, dados: {
+                    valorMedioHistorico: custoUnitarioMovimento,
+                    custoTotal: custoTotalMovimento,
+                    custoRecalculadoPorEdicao: true
+                }});
+            }
 
             if (quantidade <= EPSILON || qtd > quantidade + EPSILON) {
                 alertas.push({
@@ -237,6 +247,13 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
                 valorEstoque -= qtd * custoAntesDaSaida;
                 quantidade -= qtd;
             }
+        } else if (movimento.tipo === 'reserva' && reconciliarAgora && movimento.id) {
+            const custoReserva = quantidade > EPSILON ? Math.max(0, valorEstoque / quantidade) : custoMedio || ultimoCustoMedioValido;
+            correcoesMovimentos.push({ id: movimento.id, dados: {
+                valorMedioHistorico: custoReserva,
+                custoTotal: qtd * custoReserva,
+                custoRecalculadoPorEdicao: true
+            }});
         }
 
         if (quantidade > EPSILON) {
