@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     // estoque/custos derivados sem duplicar a lógica nas demais páginas.
     if (document.getElementById('table-movimentacoes')) {
         try {
-            await import('./editar-movimentacao.js');
+            await import('./editar-movimentacao.js?v=2');
         } catch (error) {
             console.error('Falha ao carregar o editor integrado de movimentações:', error);
         }
