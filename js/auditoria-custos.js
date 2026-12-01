@@ -3,7 +3,7 @@ import { collection,doc,getDocsFromServer,getDocFromServer,query,where,runTransa
 import { obterIdsInventario,obterDataEfetivaMovimento,obterTimestampMillis } from './custo-medio.js';
 import { auditar,simular,order,custoEntrada } from './auditoria-custos-core.js';
 const $=id=>document.getElementById(id);
-const local=['localhost','127.0.0.1','[::1]'].includes(location.hostname);
+const permitido = ["localhost","127.0.0.1","[::1]","admin-auditoria-custos.estoque-2.pages.dev","admin-auditoria-custos.gerenciamentoestoque.pages.dev"].includes(location.hostname);
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:6});
 const qty=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:12});
 const date=m=>new Date(obterTimestampMillis(obterDataEfetivaMovimento(m))).toLocaleString('pt-BR');
@@ -51,7 +51,7 @@ function preview(){
  }catch(e){msg(e.message,true);}
 }
 async function load(){
- if(!local||busy)return;
+ if(!permitido||busy)return;
  busy=true;$('load').disabled=true;invalidate();$('editor').hidden=true;msg('Lendo dados atuais do Firestore...');
  try{
   const [p,m,c,o,e,s]=await Promise.all(['produtos','movimentacoes','conversoes','obras','tipos_entrada','tipos_saida'].map(name=>getDocsFromServer(collection(db,name))));
@@ -69,7 +69,7 @@ async function fresh(tx,id,expected){
  return {p,pRef,ms};
 }
 async function apply(){
- if(!local||busy||!plan)return;
+ if(!permitido||busy||!plan)return;
  if(!$('ack').checked)return msg('Confirme que conferiu a prévia e que o produto está sem movimentações simultâneas.',true);
  if(produtos.some(p=>p.originalProductId===plan.id)&&!$('ack-children').checked)return msg('Confirme a revisão separada das sobras vinculadas.',true);
  if(!confirm('Aplicar a correção financeira ao produto e às movimentações dependentes? Nenhuma quantidade física será alterada.'))return;
@@ -95,7 +95,7 @@ async function apply(){
  }catch(e){msg('Não foi possível aplicar: '+e.message,true);}finally{busy=false;$('apply').disabled=!plan;}
 }
 async function undo(){
- if(!local||busy)return;
+ if(!permitido||busy)return;
  const id=$('audit-id').value.trim();if(!id)return msg('Informe o ID de auditoria.',true);
  if(!confirm('Reverter esta correção? Só será permitido se o histórico não tiver mudado desde a aplicação.'))return;
  busy=true;
@@ -113,7 +113,7 @@ async function undo(){
   busy=false;await load();msg('Correção revertida com sucesso.');
  }catch(e){msg('Reversão bloqueada: '+e.message,true);}finally{busy=false;}
 }
-if(!local){$('app').hidden=true;msg('Ferramenta administrativa indisponível nesta hospedagem. Execute a branch localmente.',true);}
+if(!permitido){$('app').hidden=true;msg('Abra a versão administrativa no endereço admin-auditoria-custos.gerenciamentoestoque.pages.dev.',true);}
 else{
  $('load').onclick=load;
  ['search','threshold','only'].forEach(id=>$(id).addEventListener('input',renderAudit));

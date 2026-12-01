@@ -369,8 +369,8 @@ document.addEventListener('DOMContentLoaded', async function() {
     function openHistoryModal(productItem) {
         currentProductData = productItem;
         historyModalTitle.textContent = `${productItem.codigo} - ${productItem.descricao}`;
-        // Ferramenta exclusiva desta branch, visível apenas em execução local.
-        if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+        // Ferramenta exclusiva desta branch, habilitada nos endereços administrativos.
+        if (["localhost","127.0.0.1","[::1]","admin-auditoria-custos.estoque-2.pages.dev","admin-auditoria-custos.gerenciamentoestoque.pages.dev"].includes(location.hostname)) {
             let link = document.getElementById('admin-auditoria-custos-link');
             if (!link) {
                 link = document.createElement('a');
