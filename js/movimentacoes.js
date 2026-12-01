@@ -836,14 +836,18 @@ document.addEventListener('DOMContentLoaded', async function() {
             }
 
             const quantidadeDisplay = isXmlImport ? mov.quantidade_compra : mov.quantidade;
-            const unidadeDisplay = mov.un_compra || product.un;
+            const inventarioNaUnidadeEstoque = mov.tipo === 'entrada' &&
+                (mov.ajuste_inventario === true || mov.preserva_custo_medio === true ||
+                    normalizarTexto(configData.tipos_entrada?.[mov.tipo_entradaId]?.nome) === 'inventario');
+            const unidadeDisplay = inventarioNaUnidadeEstoque ? (product.un || mov.un_compra) : (mov.un_compra || product.un);
 
             const custoTotal = custoUnitario * mov.quantidade;
             let valorUnitEstoque = 0;
             if (mov.tipo === 'entrada' && product.conversaoId && configData.conversoes[product.conversaoId]) {
                 const qtdCompra = Number(mov.quantidade_compra) || Number(mov.quantidade);
                 const qtdEstoque = Number(mov.quantidade);
-                valorUnitEstoque = qtdEstoque > 0 ? (qtdCompra / qtdEstoque) * (Number(mov.valor_unitario) || 0) : 0;
+                valorUnitEstoque = inventarioNaUnidadeEstoque ? Number(mov.valor_unitario) || 0
+                    : qtdEstoque > 0 ? (qtdCompra / qtdEstoque) * (Number(mov.valor_unitario) || 0) : 0;
             }
 
             const processedMov = {

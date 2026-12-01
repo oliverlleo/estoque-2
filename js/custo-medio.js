@@ -145,6 +145,7 @@ export function calcularCustoMedioMovel(movimentacoes = [], opcoes = {}) {
 
     const ordenadas = [...movimentacoes].sort(
         (a, b) => obterTimestampMillis(obterDataEfetivaMovimento(a)) - obterTimestampMillis(obterDataEfetivaMovimento(b))
+            || String(a.id || '').localeCompare(String(b.id || ''))
     );
 
     let quantidade = 0;

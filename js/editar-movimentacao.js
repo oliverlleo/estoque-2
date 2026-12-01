@@ -799,6 +799,11 @@ async function reconciliarEdicao(movId, novosDados) {
         }
 
         const plano = planejarCadeiaProduto(productData, [...movimentos, movNovo], movId);
+        const alertasAnteriores = new Set(planejarCadeiaProduto(productData, [...movimentos, atual], movId).alertas
+            .map(a => a.tipo + ':' + a.movimentoId));
+        if (plano.alertas.some(a => !alertasAnteriores.has(a.tipo + ':' + a.movimentoId))) {
+            throw new Error('A correção criaria uma inconsistência no histórico de estoque ou custo. Confira a quantidade e os movimentos anteriores.');
+        }
         if (plano.correcoes.length > 450) throw new Error('Histórico muito extenso para uma correção atômica. Nenhuma alteração foi gravada.');
         const correcaoAlvo = plano.correcoes.find(c => c.id === movId);
         if (correcaoAlvo) Object.assign(dadosEfetivos, correcaoAlvo.dados);
