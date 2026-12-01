@@ -465,19 +465,27 @@ document.addEventListener('DOMContentLoaded', async function() {
                 if (!productDoc.exists()) throw new Error("Produto não encontrado!");
 
                 const pData = productDoc.data();
-                const updatedLocacoes = pData.locacoes.map(loc => {
-                    if (loc.locacao === currentLocacao.locacao && loc.localId === currentLocacao.localId) {
-                        return { ...loc, estoque: (loc.estoque || 0) - quantidade };
-                    }
-                    return loc;
-                });
-
+                const locacoes = Array.isArray(pData.locacoes) ? pData.locacoes : [];
+                const origemIndex = locacoes.findIndex(loc =>
+                    loc.locacao === currentLocacao.locacao && loc.localId === currentLocacao.localId);
+                if (origemIndex < 0) throw new Error('A locação não existe mais.');
+                const saldo = Number(locacoes[origemIndex].estoque) || 0;
+                if (quantidade > saldo + 1e-9) throw new Error('Estoque insuficiente na locação.');
+                // Sempre lê o custo médio vigente do produto dentro da mesma transação.
+                const custoMedioSaida = Number(pData.valorMedio);
+                if (!Number.isFinite(custoMedioSaida) || custoMedioSaida <= 0) {
+                    throw new Error('Produto sem custo médio válido. Revise o custo antes de registrar a saída.');
+                }
+                const updatedLocacoes = locacoes.map((loc, index) => index === origemIndex
+                    ? { ...loc, estoque: Math.max(0, saldo - quantidade) } : loc);
                 transaction.update(productRef, { locacoes: updatedLocacoes });
 
                 const movementData = {
                     tipo: 'saida',
                     productId: currentProduct.id,
                     quantidade,
+                    valorMedioHistorico: custoMedioSaida,
+                    custoTotal: quantidade * custoMedioSaida,
                     data: serverTimestamp(),
                     localId: currentLocacao.localId,
                     locacao: currentLocacao.locacao,
