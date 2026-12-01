@@ -10,14 +10,19 @@ export function auditar(movs,p,conversoes,limite=30){
  const ps=entradas.map(custoEntrada).filter(pos).sort((a,b)=>a-b),i=Math.floor(ps.length/2);
  const med=ps.length?(ps.length%2?ps[i]:(ps[i-1]+ps[i])/2):0;
  const r=conversoes[p.conversaoId],un=v=>String(v||'').normalize('NFKC').trim().toUpperCase();
+ let anterior=0;
  return entradas.map(m=>{
   const custo=custoEntrada(m),motivos=[],variacao=med>0&&pos(custo)?(custo/med-1)*100:0;
+  const variacaoAnterior=pos(anterior)&&pos(custo)?(custo/anterior-1)*100:0;
+  if(Math.abs(variacaoAnterior)>=limite)motivos.push('Variação de '+variacaoAnterior.toFixed(1)+'% da entrada anterior');
+  if(Math.max(Math.abs(variacao),Math.abs(variacaoAnterior))>=100)motivos.push('Prioridade alta');
+  if(pos(custo))anterior=custo;
   if(!pos(custo))motivos.push('Custo zero ou inválido');
   if(!pos(n(m.quantidade)))motivos.push('Quantidade inválida');
   if(Math.abs(variacao)>=limite)motivos.push('Variação de '+variacao.toFixed(1)+'% da mediana');
   const a=n(String(r?.qtd_compra??'').replace(',','.')),b=n(String(r?.qtd_padrao??'').replace(',','.'));
   if(r&&un(m.un_compra)===un(r.medida_compra)&&un(p.un)===un(r.medida_padrao)&&pos(a)&&pos(b)&&pos(n(m.quantidade_compra))&&!near(n(m.quantidade_compra)*b/a,n(m.quantidade))&&!m.ajuste_inventario&&!m.preserva_custo_medio)motivos.push('Conversão divergente (conferir regra histórica)');
-  return {id:m.id,custo,mediana:med,variacao,motivos};
+  return {id:m.id,custo,mediana:med,variacao,variacaoAnterior,motivos};
  });
 }
 export function simular(produto,movs,selecoes,ids){

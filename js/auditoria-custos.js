@@ -119,6 +119,15 @@ else{
  ['search','threshold','only'].forEach(id=>$(id).addEventListener('input',renderAudit));
  $('products').onclick=e=>{const b=e.target.closest('[data-open]');if(b&&!busy)open(b.dataset.open);};
  $('entries').addEventListener('input',e=>{const el=e.target,id=el.dataset.select||el.dataset.price;if(!id)return;invalidate();if(el.dataset.select){const input=getInput(id);input.disabled=!el.checked;if(el.checked)chosen.set(id,parse(input.value));else chosen.delete(id);}else if(chosen.has(id))chosen.set(id,parse(el.value));});
+ $('select-alerts').onclick=()=>{
+  if(!current||busy)return;
+  const findings=new Map(auditar(getMovs(current.id),current,conversoes,parse($('threshold').value)).map(x=>[x.id,x]));
+  for(const box of $('entries').querySelectorAll('[data-select]')){
+   if(!findings.get(box.dataset.select)?.motivos.length)continue;
+   if(!box.checked){box.checked=true;box.dispatchEvent(new Event('input',{bubbles:true}));}
+  }
+  msg('Entradas sinalizadas selecionadas para revisão. Confira cada preço; alertas não provam erro.');
+ };
  $('bulk').onclick=()=>{const price=parse($('bulk-price').value);if(!Number.isFinite(price)||price<=0)return msg('Informe um custo positivo.',true);for(const id of chosen.keys()){chosen.set(id,price);getInput(id).value=String(price);}invalidate();};
  $('simulate').onclick=preview;$('apply').onclick=apply;$('undo').onclick=undo;
  const initial=new URLSearchParams(location.search).get('produto');
