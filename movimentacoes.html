@@ -100,9 +100,15 @@
         #form-movimentacao #saida-fields-container .form-control { min-width: 0; }
         /* Em telas largas os sete campos formam uma linha completa.
            Busca com largura dupla; UN compacto, pois exibe apenas a unidade. */
+        /* Redistribui apenas a largura de Descrição e Quantidade, sem mudar o total. */
+        @container mov-form (min-width: 900px) and (max-width: 1359px) {
+            #form-movimentacao .mov-form-produto {
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .65fr);
+            }
+        }
         @container mov-form (min-width: 1360px) {
             #form-movimentacao .mov-form-grid {
-                grid-template-columns: minmax(0, 2.1fr) repeat(4, minmax(0, 1fr)) minmax(0, .45fr) minmax(0, 1fr);
+                grid-template-columns: minmax(0, 2.1fr) repeat(3, minmax(0, 1fr)) minmax(0, 1.35fr) minmax(0, .45fr) minmax(0, .65fr);
                 align-items: center;
             }
             #form-movimentacao .mov-form-group { display: contents; }
