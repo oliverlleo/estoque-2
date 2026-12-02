@@ -629,7 +629,20 @@
     #saida-lote-modal .sl-origin{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:400;margin:4px 0;min-width:210px}
     #saida-lote-modal .sl-origin input{width:95px;padding:5px;border:1px solid #cbd5e1;border-radius:5px}
     #saida-lote-modal .sl-ok{color:#166534;font-weight:600}#saida-lote-modal .sl-warn{color:#b45309}
-    #saida-lote-modal th,#saida-lote-modal td{vertical-align:top}
+    /* A regra global .table td usa flex para tags de marcas.
+       Nesta tabela cada produto deve permanecer em uma única linha. */
+    #saida-lote-modal #sl-table{max-width:100%;overflow:auto}
+    #saida-lote-modal #sl-table table{display:table;width:100%;min-width:1000px!important;table-layout:auto;border-collapse:collapse}
+    #saida-lote-modal #sl-table thead{display:table-header-group}
+    #saida-lote-modal #sl-table tbody{display:table-row-group}
+    #saida-lote-modal #sl-table tr{display:table-row}
+    #saida-lote-modal #sl-table th,#saida-lote-modal #sl-table td{display:table-cell;vertical-align:top}
+    #saida-lote-modal #sl-table th:nth-child(2),#saida-lote-modal #sl-table td:nth-child(2){min-width:180px;overflow-wrap:anywhere}
+    #saida-lote-modal #sl-table th:nth-child(6),#saida-lote-modal #sl-table td:nth-child(6){min-width:240px}
+    #saida-lote-modal #sl-table th:nth-child(7),#saida-lote-modal #sl-table td:nth-child(7){min-width:135px}
+    #saida-lote-modal #sl-table td:nth-child(8) button{white-space:normal}
+    #saida-lote-modal #sl-table .sl-origin{display:flex}
+    #saida-lote-modal #sl-table th{position:sticky;top:0;z-index:1;background:#f8f9fa}
     #saida-lote-modal [hidden]{display:none!important}
     </style>
     <div id="saida-lote-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sl-title" style="display:none">
