@@ -45,7 +45,7 @@ export function instalarSaidaLote({getConfig,estaOcupado}){
   $('sl-result').hidden=!started||!rows.length;
   $('sl-result-summary').textContent=s.completos+' completo(s) • '+s.parciais+' parcial(is) • '+s.semRegistro+' sem registro • '+s.pendentes.length+' com pendências';
   $('sl-result-body').innerHTML=s.items.map(r=>'<tr><td><strong>'+esc(r.codigo)+'</strong><br><small>'+esc(r.produto?.descricao||'')+'</small></td><td>'+esc(un(r)||'—')+'</td><td>'+esc(r.solicitada===null?'—':fmt(r.solicitada))+'</td><td>'+fmt(r.registrada)+'</td><td>'+esc(r.faltante===null?'—':fmt(r.faltante))+'</td><td class="'+(r.completo?'sl-ok':'sl-warn')+'">'+esc(r.completo?'Concluído':r.done?'Parcial — falta registrar o restante':r.failure?'Registro não confirmado: '+r.failure:r.erro||(!r.estoque?'Sem estoque':r.estoque<r.quantidade?'Estoque insuficiente; não confirmado':'Não confirmado'))+'</td></tr>').join('');
-  const valid=s.pendentes.filter(r=>!r.erro&&!r.attempt&&r.faltante>1e-9||r.done&&r.faltante>1e-9);
+  const valid=s.pendentes.filter(r=>r.faltante>1e-9&&(!r.attempt||r.done));
   $('sl-pendentes-text').value=valid.length?'Código\tQuantidade\n'+valid.map(r=>r.codigo+'\t'+Number(r.faltante.toFixed(12)).toString().replace('.',',')).join('\n'):'';
   $('sl-pendentes-text').hidden=!valid.length;
   $('sl-copy-pendentes').hidden=!valid.length;
@@ -90,7 +90,7 @@ export function instalarSaidaLote({getConfig,estaOcupado}){
    header=validarCabecalho();const col=$('sl-coluna-quantidade').value;if(col&&(!Number.isInteger(Number(col))||Number(col)<2||Number(col)>100))throw Error('Informe uma coluna de quantidade entre 2 e 100.');const parsed=lerListaSaidas($('sl-lista').value,{colunaQuantidade:col?Number(col)-1:null});
    if(!parsed.length)throw Error('Cole pelo menos um código e quantidade.');
    if(parsed.length>500)throw Error('Limite de 500 produtos por lote. Divida a lista.');
-   busy=true;rows=[];lock();status('Consultando estoque atualizado...');
+   busy=true;rows=[];render();status('Consultando estoque atualizado...');
    const snap=await getDocsFromServer(query(collection(db,'produtos'),where('arquivado','!=',true)));
    const map=new Map();for(const d of snap.docs){const p={...d.data(),id:d.id};const k=codigoSaida(p.codigo);if(!map.has(k))map.set(k,[]);map.get(k).push(p);}
    rows=parsed.map(r=>{if(r.erro)return {...r,origens:[]};const found=map.get(r.codigo)||[];if(found.length!==1)return {...r,origens:[],erro:found.length?'Código duplicado; confira o cadastro.':'Produto não encontrado.'};

@@ -19,7 +19,7 @@ export function lerListaSaidas(texto,{colunaQuantidade=null}={}){
    if(ci.length&&qi.length){header=ci.length===1&&qi.length===1?{c:ci[0],q:qi[0]}:{invalid:true};if(header.invalid)erro('Cabeçalho','colunas duplicadas de código ou quantidade');continue;}
    if(header?.invalid){erro(f[0],'cabeçalho ambíguo');continue;}
    if(header){codigo=codigoSaida(f[header.c]);q=qtd(f[header.q]);}
-   else{codigo=codigoSaida(f[0]);if(colunaQuantidade!==null)q=qtd(f[colunaQuantidade]);else if(f.length===2)q=qtd(f[1]);else{const nums=f.slice(1).map(qtd).filter(Number.isFinite);if(nums.length!==1){erro(codigo,'quantidade ambígua: cole o cabeçalho ou indique a coluna da quantidade');continue;}q=nums[0];}}
+   else{codigo=codigoSaida(f[0]);if(colunaQuantidade!==null)q=qtd(f[colunaQuantidade]);else if(f.length===2)q=qtd(f[1]);else{const nums=f.slice(1).filter(v=>/^[+-]?\d+(?:[.,]\d+)?$/.test(v)||/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(v));if(nums.length!==1){erro(codigo,'quantidade ambígua: cole o cabeçalho ou indique a coluna da quantidade');continue;}q=qtd(nums[0]);}}
   }else{
    if(/^(c[oó]digo|cod\.?)\s+(qtde\.?|qtd\.?|quant\.?|quantidade)$/i.test(line))continue;
    const m=line.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)$/);if(m){codigo=codigoSaida(m[1]);q=qtd(m[2]);}
