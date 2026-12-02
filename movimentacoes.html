@@ -62,12 +62,12 @@
     <link rel="stylesheet" href="css/responsive-surgical.css">
     <style>
         /* Grade exclusiva de Movimentações: não herda o auto-fit global.
-           Mantém os campos de aproximadamente 212px no desktop e suas alturas originais. */
+           Aproveita a largura disponível, preservando as proporções dos campos no desktop. */
         #form-movimentacao { container: mov-form / inline-size; min-width: 0; }
         #form-movimentacao .mov-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; min-width: 0; }
         #form-movimentacao .mov-form-group {
             display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 15px; width: 100%; max-width: 893px; min-width: 0;
+            gap: 15px; width: 100%; min-width: 0;
         }
         #form-movimentacao .mov-form-group > * { min-width: 0; }
         #form-movimentacao .mov-form-search { grid-column: span 2; }
@@ -98,13 +98,24 @@
             display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
         }
         #form-movimentacao #saida-fields-container .form-control { min-width: 0; }
-        @container mov-form (max-width: 849px) {
-            #form-movimentacao .mov-form-group { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 439px; }
+        /* Em telas largas os sete campos formam uma linha completa.
+           Busca com largura dupla; UN compacto, pois exibe apenas a unidade. */
+        @container mov-form (min-width: 1360px) {
+            #form-movimentacao .mov-form-grid {
+                grid-template-columns: minmax(0, 2.1fr) repeat(4, minmax(0, 1fr)) minmax(0, .45fr) minmax(0, 1fr);
+                align-items: center;
+            }
+            #form-movimentacao .mov-form-group { display: contents; }
+            #form-movimentacao .mov-form-search { grid-column: auto; }
+            #form-movimentacao #mov-estoque-display-wrapper { grid-column: 1; }
+        }
+        @container mov-form (max-width: 719px) {
+            #form-movimentacao .mov-form-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             #form-movimentacao #saida-fields-container > .mob-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             #form-movimentacao #entrada-fields-container .form-control { flex: 1 1 180px !important; min-width: 0 !important; }
         }
         @container mov-form (max-width: 429px) {
-            #form-movimentacao .mov-form-group { grid-template-columns: minmax(0, 1fr); max-width: none; }
+            #form-movimentacao .mov-form-group { grid-template-columns: minmax(0, 1fr); }
             #form-movimentacao .mov-form-search { grid-column: auto; }
             #form-movimentacao #saida-fields-container > .mob-wrap { grid-template-columns: minmax(0, 1fr); }
             #form-movimentacao #entrada-fields-container .form-control { flex: 1 1 100% !important; width: 100% !important; }
