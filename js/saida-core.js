@@ -1,7 +1,7 @@
 // Regras puras utilizadas na saída individual e em lote.
 export const codigoSaida = v => String(v ?? '').trim().toUpperCase();
 const EPS = 1e-9;
-export const saldoLocacao = l => Math.max(0, Number(l?.estoque) || 0);
+export const saldoLocacao = l => { const n=Number(l?.estoque);return Number.isFinite(n)&&n>0?n:0; };
 const chave = l => JSON.stringify([l.localId || '',l.locacao || '']);
 export function lerListaSaidas(texto) {
  const linhas=[],porCodigo=new Map();
@@ -36,7 +36,7 @@ export function prepararSaida(produto,tipo,dados,origens,{exigirSaldoReserva=fal
  const desconta=!reserva&&tipo.movimenta_estoque==true;
  const locacoes=(Array.isArray(produto.locacoes)?produto.locacoes:[]).map(l=>({...l}));
  if(!origens.length)throw Error('Informe uma origem.');
- const custo=Number(produto.valorMedio)||0;
+ const custo=Number(produto.valorMedio??0);
  if(!Number.isFinite(custo)||custo<0)throw Error('Custo médio inválido no cadastro.');
  const vistos=new Set(),movimentos=[];
  for(const o of origens){

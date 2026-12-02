@@ -1297,8 +1297,14 @@ document.addEventListener('DOMContentLoaded', async function() {
                     obraId: document.getElementById('mov-obra').value,
                     observacao: document.getElementById('mov-observacao-saida').value
                 }, [{localId: localSelecionado, locacao: locacaoSelecionada, quantidade}]);
-                const updatedDoc = await getDoc(doc(db, 'produtos', productId));
-                if (updatedDoc.exists()) productsMap[productId] = { id: productId, ...updatedDoc.data() };
+                // O registro já foi confirmado; uma falha de atualização de cache
+                // não deve ser apresentada como falha da saída (evita reenvio indevido).
+                try {
+                    const updatedDoc = await getDoc(doc(db, 'produtos', productId));
+                    if (updatedDoc.exists()) productsMap[productId] = { id: productId, ...updatedDoc.data() };
+                } catch (refreshError) {
+                    console.warn('Saída registrada, mas atualização imediata do cache falhou.', refreshError);
+                }
                 alert(resultado.tipo === 'reserva' ? 'Reserva registrada com sucesso!' : 'Saída registrada com sucesso!');
                 saveLembrarValues();
                 formMovimentacao.reset();
