@@ -60,6 +60,59 @@
         }
     </style>
     <link rel="stylesheet" href="css/responsive-surgical.css">
+    <style>
+        /* Grade exclusiva de Movimentações: não herda o auto-fit global.
+           Mantém os campos de aproximadamente 212px no desktop e suas alturas originais. */
+        #form-movimentacao { container: mov-form / inline-size; min-width: 0; }
+        #form-movimentacao .mov-form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; min-width: 0; }
+        #form-movimentacao .mov-form-group {
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 15px; width: 100%; max-width: 893px; min-width: 0;
+        }
+        #form-movimentacao .mov-form-group > * { min-width: 0; }
+        #form-movimentacao .mov-form-search { grid-column: span 2; }
+        #form-movimentacao .mov-form-group .form-control { min-width: 0; box-sizing: border-box; }
+        #form-movimentacao .mov-form-produto .auto-filled-field { margin: 0; overflow-wrap: anywhere; }
+        #form-movimentacao .mov-form-quantidade #mov-quantidade { flex: 1 1 0; width: 0; }
+        #form-movimentacao .mov-form-quantidade #mov-unidade-selecao { flex: 0 0 auto; max-width: 50%; }
+        #form-movimentacao .mov-form-locacao { position: relative; display: grid; min-width: 0; }
+        #form-movimentacao .mov-form-locacao:has(#mov-cadastro-locacao-actions:not([style*="display: none"])) #mov-locacao { padding-right: 3.75rem; text-overflow: ellipsis; }
+        #form-movimentacao #mov-cadastro-locacao-actions {
+            position: absolute; right: 27px; top: 50%; transform: translateY(-50%); align-items: center;
+        }
+        #form-movimentacao #btn-mov-cadastrar-locacao {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 26px; height: 26px; padding: 0; border: 1px solid #ced4da;
+            border-radius: 4px; color: #6c757d; background: #f8f9fa;
+            font-size: 18px; line-height: 1; cursor: pointer;
+        }
+        #form-movimentacao #btn-mov-cadastrar-locacao:hover,
+        #form-movimentacao #btn-mov-cadastrar-locacao:focus-visible { color: #0d6efd; border-color: #86b7fe; }
+        #form-movimentacao #mov-cadastro-locacao-status {
+            position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+        }
+        #form-movimentacao #mov-cadastro-locacao-actions:has(#mov-cadastro-locacao-status:not(:empty)) #btn-mov-cadastrar-locacao { color: #198754; border-color: #a3cfbb; }
+        #form-movimentacao #entrada-fields-container { flex-wrap: wrap; min-width: 0; }
+        #form-movimentacao #saida-fields-container { min-width: 0; }
+        #form-movimentacao #saida-fields-container > .mob-wrap {
+            display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+        }
+        #form-movimentacao #saida-fields-container .form-control { min-width: 0; }
+        @container mov-form (max-width: 849px) {
+            #form-movimentacao .mov-form-group { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 439px; }
+            #form-movimentacao #saida-fields-container > .mob-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            #form-movimentacao #entrada-fields-container .form-control { flex: 1 1 180px !important; min-width: 0 !important; }
+        }
+        @container mov-form (max-width: 429px) {
+            #form-movimentacao .mov-form-group { grid-template-columns: minmax(0, 1fr); max-width: none; }
+            #form-movimentacao .mov-form-search { grid-column: auto; }
+            #form-movimentacao #saida-fields-container > .mob-wrap { grid-template-columns: minmax(0, 1fr); }
+            #form-movimentacao #entrada-fields-container .form-control { flex: 1 1 100% !important; width: 100% !important; }
+            #form-movimentacao .mov-form-footer { flex-direction: column !important; align-items: stretch !important; }
+            #form-movimentacao #btn-movimentacao { margin-left: 0 !important; width: 100%; }
+        }
+        @media (max-width: 768px) { #form-movimentacao #btn-movimentacao { margin-left: 0 !important; } }
+    </style>
 </head>
 <body class="flex h-screen">
     <aside class="w-64 bg-gray-800 text-white flex flex-col">
@@ -143,29 +196,36 @@
                 </div>
                 <div class="card-body">
                     <form id="form-movimentacao">
-                        <div class="form-grid-4-col">
-                            <div class="search-container" style="grid-column: 1 / 3; position: relative;">
+                        <div class="mov-form-grid">
+                            <div class="mov-form-group mov-form-origem">
+                            <div class="search-container mov-form-search" style="position: relative;">
                                 <input type="text" id="mov-produto-search" placeholder="Buscar produto por código ou descrição..." class="form-control" autocomplete="off">
                                 <input type="hidden" id="mov-produto-id">
                                 <div id="mov-produto-results" class="search-results" style="position: absolute; background-color: white; border: 1px solid #ccc; width: 100%; z-index: 100; max-height: 200px; overflow-y: auto;"></div>
                             </div>
-                            <select id="mov-local" class="form-control" style="grid-column: 3 / 4;" disabled><option value="">Local...</option></select>
-                            <select id="mov-locacao" class="form-control" style="grid-column: 4 / 5;" disabled><option value="">Locação...</option></select>
-                            <div id="mov-cadastro-locacao-actions" style="display: none; grid-column: 3 / -1; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px;">
+                            <select id="mov-local" class="form-control" disabled><option value="">Local...</option></select>
+                            <div class="mov-form-locacao">
+                            <select id="mov-locacao" class="form-control" disabled><option value="">Locação...</option></select>
+                            <div id="mov-cadastro-locacao-actions" style="display: none;">
                                 <span id="mov-cadastro-locacao-status" role="status" style="font-size: .875rem; color: #198754;"></span>
-                                <button type="button" id="btn-mov-cadastrar-locacao" class="btn" style="background-color: #6c757d; color: white; padding: 6px 12px;">
-                                    <span aria-hidden="true">+</span> Cadastrar Locação
+                                <button type="button" id="btn-mov-cadastrar-locacao" title="Cadastrar Locação" aria-label="Cadastrar Locação">
+                                    <span aria-hidden="true">+</span>
                                 </button>
                             </div>
+                            </div>
+                            </div>
 
+                            <div class="mov-form-group mov-form-produto">
                             <p class="auto-filled-field"><strong>Código:</strong> <span id="mov-codigo-display">-</span></p>
                             <p class="auto-filled-field"><strong>Descrição:</strong> <span id="mov-descricao-display">-</span></p>
                             <p class="auto-filled-field" id="mov-un-display-wrapper"><strong>UN:</strong> <span id="mov-un-display">-</span></p>
-                            <p class="auto-filled-field" id="mov-estoque-display-wrapper" style="display: none;"><strong>Estoque Atual:</strong> <span id="mov-estoque-display">-</span></p>
 
-                            <div style="display: flex; align-items: center; gap: 5px;">
+                            <div class="mov-form-quantidade" style="display: flex; align-items: center; gap: 5px;">
                                 <input type="number" id="mov-quantidade" placeholder="Quantidade" required step="any" class="form-control" style="flex-grow: 1;">
                                 <select id="mov-unidade-selecao" class="form-control" style="display: none; flex-grow: 0; width: auto;"></select>
+                            </div>
+
+                            <p class="auto-filled-field" id="mov-estoque-display-wrapper" style="display: none;"><strong>Estoque Atual:</strong> <span id="mov-estoque-display">-</span></p>
                             </div>
 
                             <!-- Container para Campos de ENTRADA -->
@@ -189,7 +249,7 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="mob-stack" style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px; gap: 10px;">
+                        <div class="mob-stack mov-form-footer" style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px; gap: 10px;">
                             <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
                                 <input type="checkbox" id="lembrar-registro-mov" style="width: auto; margin: 0;">
                                 <span>Lembrar registro</span>
