@@ -98,6 +98,32 @@
             display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
         }
         #form-movimentacao #saida-fields-container .form-control { min-width: 0; }
+        /* Rodapé compartilhado: entrada conserva a disposição anterior.
+           Na saída, aproveita a mesma linha dos dados complementares. */
+        #form-movimentacao .mov-form-bottom {
+            grid-column: 1 / -1; min-width: 0;
+        }
+        #form-movimentacao .mov-form-footer > label { white-space: nowrap; }
+        @container mov-form (min-width: 1100px) {
+            body:has(#movement-toggle:not(:checked)) #form-movimentacao .mov-form-bottom {
+                display: grid; grid-template-columns: minmax(0, 1fr) auto;
+                align-items: center; gap: 15px;
+            }
+            body:has(#movement-toggle:not(:checked)) #form-movimentacao #saida-fields-container {
+                grid-column: 1 !important; min-width: 0;
+            }
+            body:has(#movement-toggle:not(:checked)) #form-movimentacao #saida-fields-container > .mob-wrap {
+                grid-template-columns: minmax(0, .6fr) minmax(0, 1fr) minmax(0, .7fr) minmax(0, 1fr);
+            }
+            body:has(#movement-toggle:not(:checked)) #form-movimentacao .mov-form-footer {
+                grid-column: 2; margin-top: 0 !important;
+                gap: 12px !important; min-width: 0;
+            }
+            body:has(#movement-toggle:not(:checked)) #form-movimentacao #btn-movimentacao {
+                margin-left: 0 !important; flex: 0 0 auto !important;
+                white-space: nowrap; width: auto;
+            }
+        }
         /* Em telas largas os sete campos formam uma linha completa.
            Busca com largura dupla; UN compacto, pois exibe apenas a unidade. */
         /* Redistribui apenas a largura de Descrição e Quantidade, sem mudar o total. */
@@ -245,6 +271,7 @@
                             <p class="auto-filled-field" id="mov-estoque-display-wrapper" style="display: none;"><strong>Estoque Atual:</strong> <span id="mov-estoque-display">-</span></p>
                             </div>
 
+                            <div class="mov-form-bottom">
                             <!-- Container para Campos de ENTRADA -->
                             <div id="entrada-fields-container" class="mob-wrap" style="grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-end;">
                                 <select id="mov-tipo-entrada" class="form-control" style="flex-basis: 160px;"><option value="">Tipo de Entrada...</option></select>
@@ -265,13 +292,14 @@
                                     <input type="text" id="mov-observacao-saida" placeholder="Observação" class="form-control" style="flex-grow: 1;">
                                 </div>
                             </div>
-                        </div>
                         <div class="mob-stack mov-form-footer" style="display: flex; align-items: center; justify-content: space-between; margin-top: 20px; gap: 10px;">
                             <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;">
                                 <input type="checkbox" id="lembrar-registro-mov" style="width: auto; margin: 0;">
                                 <span>Lembrar registro</span>
                             </label>
                             <button type="submit" id="btn-movimentacao" class="btn mob-full-width" style="flex-grow: 1; margin-left: 20px;">Confirmar</button>
+                        </div>
+                            </div>
                         </div>
                     </form>
                 </div>
