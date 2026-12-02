@@ -5,6 +5,8 @@ function showInfoModal(message) {
 
 import { db } from './firebase-config.js';
 import { collection, addDoc, getDocs, onSnapshot, runTransaction, doc, serverTimestamp, query, where, getDoc, orderBy } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
+import { registrarSaida } from './saida-service.js';
+import { instalarSaidaLote } from './saida-lote.js';
 import { calcularCustoMedioAposEntrada, normalizarTexto, obterDataEfetivaMovimento, obterTimestampMillis, recalcularCustoMedioProduto as recalcularCustoMedioProdutoCentral } from './custo-medio.js';
 
 document.addEventListener('DOMContentLoaded', async function() {
@@ -1057,6 +1059,7 @@ document.addEventListener('DOMContentLoaded', async function() {
         btnTransferencia.style.display = isEntrada ? 'none' : 'inline-block';
         const btnBulkTransfer = document.getElementById('btn-bulk-transfer');
         if (btnBulkTransfer) btnBulkTransfer.style.display = isEntrada ? 'none' : 'inline-block';
+        document.getElementById('btn-saida-lote').style.display = isEntrada ? 'none' : 'inline-block';
         entradaFields.forEach(el => el.style.display = isEntrada ? '' : 'none');
         saidaFields.forEach(el => el.style.display = isEntrada ? 'none' : '');
 
@@ -1087,6 +1090,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     document.getElementById('mov-tipo-entrada').addEventListener('change', toggleValorUnitarioRequirement);
 
     let movimentacaoEmProcessamento = false;
+    instalarSaidaLote({getConfig:()=>configData,estaOcupado:()=>movimentacaoEmProcessamento||!initialDataLoaded});
 
     formMovimentacao.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1283,125 +1287,26 @@ document.addEventListener('DOMContentLoaded', async function() {
                 console.error("Erro na transação de entrada:", error);
                 showInfoModal(error.message);
             }
-        } else { // Saída
+        } else { // Saída ou reserva: mesma rotina transacional usada pela saída em lote.
             const tipoSaidaId = document.getElementById('mov-tipo-saida').value;
-            if (!tipoSaidaId) {
-                alert('Por favor, selecione o Tipo de Saída.');
-                return;
-            }
-            const tipoSaidaConfig = configData.tipos_saida[tipoSaidaId];
-
-            if (tipoSaidaConfig && tipoSaidaConfig.reservar_estoque == true) {
-                // Lógica de Reserva
-                try {
-                    // Validar se tem locação selecionada se o produto tiver locações
-                    const productData = productsMap[productId];
-                    const hasRealLocacoes = productData.locacoes && productData.locacoes.some(l => l.locacao);
-
-                    if (hasRealLocacoes && rawLocacao === "") {
-                         alert('Para produtos com locação, a locação é obrigatória para fazer a reserva.');
-                         return;
-                    }
-
-                    // Busca o produto atualizado para obter o valorMedio
-                    const productDocForReserva = await getDoc(doc(db, 'produtos', productId));
-                    const pDataReserva = productDocForReserva.exists() ? productDocForReserva.data() : productData;
-                    const valorMedioReserva = pDataReserva.valorMedio || 0;
-
-                    await addDoc(collection(db, 'movimentacoes'), {
-                        tipo: 'reserva',
-                        productId,
-                        locacao: locacaoSelecionada || '', // Garante que salva o local, mesmo que vazio
-                        quantidade,
-                        data: serverTimestamp(),
-                        tipo_saidaId: tipoSaidaId,
-                        requisitante: document.getElementById('mov-requisitante').value,
-                        obraId: document.getElementById('mov-obra').value,
-                        observacao: document.getElementById('mov-observacao-saida').value,
-                        valorMedioHistorico: valorMedioReserva,
-                        custoTotal: valorMedioReserva * quantidade
-                    });
-                    alert('Reserva registrada com sucesso!');
-                    saveLembrarValues();
-                    formMovimentacao.reset();
-                    restoreLembrarValues();
-                    handleToggleChange();
-                } catch (error) {
-                    console.error("Erro ao registrar reserva:", error);
-                    showInfoModal(error.message);
-                }
-            } else {
-                // Lógica de Saída Normal
-                // Validação de estoque ANTES da transação
-                const productData = productsMap[productId];
-            const locacaoData = productData.locacoes.find(l => l.locacao === locacaoSelecionada && l.localId === localSelecionado);
-                if (!locacaoData || (locacaoData.estoque || 0) < quantidade) {
-                    alert(`Estoque insuficiente na locação ${locacaoSelecionada}! Disponível: ${locacaoData?.estoque || 0}`);
-                    return;
-                }
-
-                try {
-                    await runTransaction(db, async (transaction) => {
-                        const productRef = doc(db, 'produtos', productId);
-                        const productDoc = await transaction.get(productRef);
-                        if (!productDoc.exists()) throw new Error("Produto não encontrado!");
-
-                        const pData = productDoc.data();
-                        const locacoes = pData.locacoes || [];
-                    const locacaoIndex = locacoes.findIndex(l => l.locacao === locacaoSelecionada && l.localId === localSelecionado);
-
-                        if (locacaoIndex === -1) {
-                            throw new Error("Locação selecionada não encontrada no produto.");
-                        }
-
-                        // A verificação do tipo de saída já foi feita, aqui só verificamos se movimenta estoque
-                        if (tipoSaidaConfig && tipoSaidaConfig.movimenta_estoque == true) {
-                            // Re-valida o estoque dentro da transação para segurança
-                            if ((locacoes[locacaoIndex].estoque || 0) < quantidade) {
-                               throw new Error(`Estoque insuficiente na locação ${locacaoSelecionada}! Disponível: ${locacoes[locacaoIndex].estoque || 0}`);
-                            }
-                            locacoes[locacaoIndex].estoque -= quantidade;
-                            transaction.update(productRef, { locacoes: locacoes });
-                        }
-
-                        const movementRef = doc(collection(db, 'movimentacoes'));
-                        const custoMedioSaida = Number(pData.valorMedio) || 0;
-                        const ehInventarioSaida = normalizarTexto(tipoSaidaConfig?.nome) === 'inventario';
-                        transaction.set(movementRef, {
-                            tipo: 'saida',
-                            productId,
-                            locacao: locacaoSelecionada,
-                            quantidade,
-                            data: serverTimestamp(),
-                            tipo_saidaId: tipoSaidaId,
-                            requisitante: document.getElementById('mov-requisitante').value,
-                            obraId: document.getElementById('mov-obra').value,
-                            observacao: document.getElementById('mov-observacao-saida').value,
-                            valorMedioHistorico: custoMedioSaida,
-                            custoTotal: quantidade * custoMedioSaida,
-                            ...(ehInventarioSaida ? {
-                                ajuste_inventario: true,
-                                preserva_custo_medio: true
-                            } : {})
-                        });
-                    });
-                    alert('Saída registrada com sucesso!');
-
-                    // ATUALIZA O MAPA DE PRODUTOS LOCAL (FORMA ROBUSTA)
-                    // Recarrega os dados do produto do banco de dados para garantir consistência.
-                    const productRef = doc(db, 'produtos', productId);
-                    const updatedDoc = await getDoc(productRef);
-                    if (updatedDoc.exists()) {
-                        productsMap[productId] = { id: productId, ...updatedDoc.data() };
-                    }
-                    saveLembrarValues();
-                    formMovimentacao.reset();
-                    restoreLembrarValues();
-                    handleToggleChange();
-                } catch (error) {
-                    console.error("Erro ao registrar saída:", error);
-                    showInfoModal(error.message);
-                }
+            if (!tipoSaidaId) { alert('Por favor, selecione o Tipo de Saída.'); return; }
+            try {
+                const resultado = await registrarSaida({
+                    productId, tipoSaidaId,
+                    requisitante: document.getElementById('mov-requisitante').value,
+                    obraId: document.getElementById('mov-obra').value,
+                    observacao: document.getElementById('mov-observacao-saida').value
+                }, [{localId: localSelecionado, locacao: locacaoSelecionada, quantidade}]);
+                const updatedDoc = await getDoc(doc(db, 'produtos', productId));
+                if (updatedDoc.exists()) productsMap[productId] = { id: productId, ...updatedDoc.data() };
+                alert(resultado.tipo === 'reserva' ? 'Reserva registrada com sucesso!' : 'Saída registrada com sucesso!');
+                saveLembrarValues();
+                formMovimentacao.reset();
+                restoreLembrarValues();
+                handleToggleChange();
+            } catch (error) {
+                console.error('Erro ao registrar saída/reserva:',error);
+                showInfoModal(error.message);
             }
         }
         } catch (error) {
