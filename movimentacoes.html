@@ -629,31 +629,31 @@
     #saida-lote-modal .sl-origin{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:400;margin:4px 0;min-width:210px}
     #saida-lote-modal .sl-origin input{width:95px;padding:5px;border:1px solid #cbd5e1;border-radius:5px}
     #saida-lote-modal .sl-ok{color:#166534;font-weight:600}#saida-lote-modal .sl-warn{color:#b45309}
-    /* A regra global .table td usa flex para tags de marcas.
-       Nesta tabela cada produto deve permanecer em uma única linha. */
-    #saida-lote-modal #sl-table{max-width:100%;overflow:auto}
-    #saida-lote-modal #sl-table table{display:table;width:100%;min-width:1000px!important;table-layout:auto;border-collapse:collapse}
-    #saida-lote-modal #sl-table thead{display:table-header-group}
-    #saida-lote-modal #sl-table tbody{display:table-row-group}
-    #saida-lote-modal #sl-table tr{display:table-row}
-    #saida-lote-modal #sl-table th,#saida-lote-modal #sl-table td{display:table-cell;vertical-align:top}
-    #saida-lote-modal #sl-table th:nth-child(2),#saida-lote-modal #sl-table td:nth-child(2){min-width:180px;overflow-wrap:anywhere}
-    #saida-lote-modal #sl-table th:nth-child(6),#saida-lote-modal #sl-table td:nth-child(6){min-width:240px}
-    #saida-lote-modal #sl-table th:nth-child(7),#saida-lote-modal #sl-table td:nth-child(7){min-width:135px}
-    #saida-lote-modal #sl-table td:nth-child(8) button{white-space:normal}
-    #saida-lote-modal #sl-table .sl-origin{display:flex}
-    #saida-lote-modal #sl-table th{position:sticky;top:0;z-index:1;background:#f8f9fa}
+    /* Tabela nativa isolada: sem a classe global .table que transforma td em flex. */
+    #saida-lote-modal #sl-table{display:block;max-width:100%;width:100%;overflow:auto}
+    #sl-products-grid{display:table!important;width:100%;min-width:980px!important;table-layout:fixed;border-collapse:collapse;font-size:.875rem;color:#243244}
+    #sl-products-grid thead{display:table-header-group!important}
+    #sl-products-grid tbody{display:table-row-group!important}
+    #sl-products-grid tr{display:table-row!important}
+    #sl-products-grid th,#sl-products-grid td{display:table-cell!important;vertical-align:middle;text-align:left;padding:10px 8px;border-bottom:1px solid #dee2e6;white-space:normal;overflow-wrap:anywhere}
+    #sl-products-grid th{position:sticky;top:0;z-index:1;background:#f1f4f7;font-weight:600}
+    #sl-products-grid tbody tr:hover{background:#f8fafc}
+    #sl-products-grid th:nth-child(1),#sl-products-grid td:nth-child(1){text-align:center}
+    #sl-products-grid td:nth-child(8) button{white-space:normal;max-width:100%}
+    #sl-products-grid .sl-origin{display:flex;min-width:0;align-items:center;gap:5px}
+    #sl-products-grid .sl-origin span{flex:1;min-width:0;overflow-wrap:anywhere}
+    #sl-products-grid .sl-origin input{flex:0 0 72px;width:72px;min-width:0}
     #saida-lote-modal [hidden]{display:none!important}
     </style>
     <div id="saida-lote-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="sl-title" style="display:none">
       <div class="modal-content mob-modal-fit" style="width:96%;max-width:1450px;max-height:94vh;overflow:auto">
-        <div class="modal-header"><div><h3 id="sl-title">Saída em lote</h3><small>Confira os materiais e confirme cada baixa. As mesmas regras da saída individual serão aplicadas.</small></div><button type="button" id="sl-fechar" class="btn" aria-label="Fechar">Fechar</button></div>
+        <div class="modal-header"><div><h3 id="sl-title">Saída em lote</h3><small title="Revisão do layout da tabela" style="color:#64748b;font-size:.7rem">Layout v2</small><small>Confira os materiais e confirme cada baixa. As mesmas regras da saída individual serão aplicadas.</small></div><button type="button" id="sl-fechar" class="btn" aria-label="Fechar">Fechar</button></div>
         <div class="modal-body">
           <div class="sl-fields"><label>Tipo de saída *<select id="sl-tipo" class="form-control"></select></label><label><span id="sl-obra-label">Obra</span><select id="sl-obra" class="form-control"></select></label><label>Requisitante *<input id="sl-requisitante" class="form-control" autocomplete="off"></label><label>Observação<input id="sl-obs" class="form-control"></label></div>
           <div style="margin-top:16px"><label for="sl-lista">Códigos e quantidades</label><textarea id="sl-lista" rows="5" class="form-control" placeholder="Cole duas colunas do Excel ou digite um código e quantidade por linha.&#10;18650021010  1&#10;VLC-08_4_4-INC  33,73"></textarea><small>Use a unidade estocável do produto. Códigos repetidos serão somados. Separe código e quantidade por tabulação, ponto e vírgula ou espaço.</small></div>
           <div class="sl-toolbar"><button type="button" id="sl-verificar" class="btn btn-primary">Verificar disponibilidade</button><button type="button" id="sl-novo" class="btn">Novo lote</button><span id="sl-status" role="status" aria-live="polite">Cole os códigos e quantidades para verificar.</span></div>
           <p id="sl-summary" aria-live="polite"></p>
-          <div id="sl-table" hidden class="table-wrapper mob-scroll-x" style="overflow:auto;max-height:52vh"><table class="table"><thead><tr><th>Confirmar</th><th>Código / Produto</th><th>UN</th><th>Solicitado</th><th>Estoque</th><th>Origem sugerida / quantidade</th><th>Status</th><th>Ação</th></tr></thead><tbody id="sl-body"></tbody></table></div>
+          <div id="sl-table" hidden class="table-wrapper mob-scroll-x" style="overflow:auto;max-height:52vh"><table id="sl-products-grid" aria-label="Materiais da saída em lote"><colgroup><col style="width:8%"><col style="width:21%"><col style="width:5%"><col style="width:9%"><col style="width:8%"><col style="width:24%"><col style="width:14%"><col style="width:11%"></colgroup><thead><tr><th scope="col">Confirmar</th><th scope="col">Código / Produto</th><th scope="col">UN</th><th scope="col">Solicitado</th><th scope="col">Estoque</th><th scope="col">Origem sugerida / quantidade</th><th scope="col">Status</th><th scope="col">Ação</th></tr></thead><tbody id="sl-body"></tbody></table></div>
           <div class="sl-toolbar" style="justify-content:flex-end"><button type="button" id="sl-confirmar" class="btn btn-success" disabled>Registrar saídas selecionadas</button></div>
         </div>
       </div>
