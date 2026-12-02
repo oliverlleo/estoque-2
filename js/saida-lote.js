@@ -1,6 +1,6 @@
 import { db } from './firebase-config.js';
 import { collection,getDocsFromServer,query,where } from 'https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js';
-import { lerListaSaidas,codigoSaida,sugerirOrigens,resumoSaidas,quantidadePlanejada,podeConfirmarSaida } from './saida-core.js?v=3';
+import { lerListaSaidas,codigoSaida,sugerirOrigens,resumoSaidas,quantidadePlanejada,podeConfirmarSaida } from './saida-core.js?v=4';
 import { registrarSaida,criarRefsSaida } from './saida-service.js';
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n).toLocaleString('pt-BR',{maximumFractionDigits:12});
@@ -87,12 +87,14 @@ export function instalarSaidaLote({getConfig,estaOcupado}){
  async function verify(){
   if(busy||started||estaOcupado())return;
   try{
-   header=validarCabecalho();const col=$('sl-coluna-quantidade').value;if(col&&(!Number.isInteger(Number(col))||Number(col)<2||Number(col)>100))throw Error('Informe uma coluna de quantidade entre 2 e 100.');const parsed=lerListaSaidas($('sl-lista').value,{colunaQuantidade:col?Number(col)-1:null});
-   if(!parsed.length)throw Error('Cole pelo menos um código e quantidade.');
-   if(parsed.length>500)throw Error('Limite de 500 produtos por lote. Divida a lista.');
+   header=validarCabecalho();const col=$('sl-coluna-quantidade').value;if(col&&(!Number.isInteger(Number(col))||Number(col)<2||Number(col)>100))throw Error('Informe uma coluna de quantidade entre 2 e 100.');const texto=$('sl-lista').value;
+   if(!texto.trim())throw Error('Cole pelo menos um código e quantidade.');
    busy=true;rows=[];render();status('Consultando estoque atualizado...');
    const snap=await getDocsFromServer(query(collection(db,'produtos'),where('arquivado','!=',true)));
    const map=new Map();for(const d of snap.docs){const p={...d.data(),id:d.id};const k=codigoSaida(p.codigo);if(!map.has(k))map.set(k,[]);map.get(k).push(p);}
+   const parsed=lerListaSaidas(texto,{colunaQuantidade:col?Number(col)-1:null,codigos:map});
+   if(!parsed.length)throw Error('Cole pelo menos um código e quantidade.');
+   if(parsed.length>500)throw Error('Limite de 500 produtos por lote. Divida a lista.');
    rows=parsed.map(r=>{if(r.erro)return {...r,origens:[]};const found=map.get(r.codigo)||[];if(found.length!==1)return {...r,origens:[],erro:found.length?'Código duplicado; confira o cadastro.':'Produto não encontrado.'};
     const produto=found[0],s=sugerirOrigens(produto,r.quantidade);return {...r,produto,...s,checked:false};});
    status('Confira as origens sugeridas. Marque ou confirme individualmente os materiais.');

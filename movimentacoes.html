@@ -487,7 +487,7 @@
     <script src="https://unpkg.com/imask"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script type="module" src="js/main.js"></script>
-    <script type="module" src="js/movimentacoes.js?v=7"></script>
+    <script type="module" src="js/movimentacoes.js?v=8"></script>
     <script type="module" src="js/global-search.js"></script>
     <script> feather.replace() </script>
 
@@ -656,7 +656,7 @@
         <div class="modal-header"><div><h3 id="sl-title">Saída em lote</h3><small title="Revisão do layout da tabela" style="color:#64748b;font-size:.7rem">Layout v2</small><small>Confira os materiais e confirme cada baixa. As mesmas regras da saída individual serão aplicadas.</small></div><button type="button" id="sl-fechar" class="btn" aria-label="Fechar">Fechar</button></div>
         <div class="modal-body">
           <div class="sl-fields"><label>Tipo de saída *<select id="sl-tipo" class="form-control"></select></label><label><span id="sl-obra-label">Obra</span><select id="sl-obra" class="form-control"></select></label><label>Requisitante *<input id="sl-requisitante" class="form-control" autocomplete="off"></label><label>Observação<input id="sl-obs" class="form-control"></label></div>
-          <div style="margin-top:16px"><label for="sl-lista">Códigos e quantidades</label><textarea id="sl-lista" rows="5" class="form-control" placeholder="Cole a tabela do Excel com cabeçalho ou digite um código e quantidade por linha.&#10;18650021010  1&#10;VLC-08_4_4-INC  33,73"></textarea><small>Cole inclusive descrição, cor e outras colunas: com cabeçalho o sistema usa apenas código e quantidade. Sem cabeçalho, use código na primeira coluna; se houver várias colunas numéricas, informe a posição da quantidade abaixo. Use a unidade estocável. Códigos repetidos serão somados.</small></div>
+          <div style="margin-top:16px"><label for="sl-lista">Códigos e quantidades</label><textarea id="sl-lista" rows="5" class="form-control" placeholder="Cole a tabela do Excel com cabeçalho ou digite um código e quantidade por linha.&#10;18650021010  1&#10;VLC-08_4_4-INC  33,73"></textarea><small>Cole inclusive descrição, cor e outras colunas: com cabeçalho o sistema usa apenas código e quantidade. Também reconhece código seguido de descrição no mesmo campo ou separado por espaços. Sem cabeçalho, use código na primeira coluna; se houver várias colunas numéricas, informe a posição da quantidade abaixo. Use a unidade estocável. Códigos repetidos serão somados.</small></div>
           <div style="margin-top:8px"><label for="sl-coluna-quantidade">Coluna da quantidade (somente se não houver cabeçalho e houver ambiguidade)</label> <input id="sl-coluna-quantidade" type="number" min="2" max="100" step="1" class="form-control" style="width:120px;display:inline-block" placeholder="Automática"></div>
           <div id="sl-progress" role="status" aria-live="polite" hidden>Processando — não feche esta página nem confirme novamente.</div>
           <div class="sl-toolbar"><button type="button" id="sl-verificar" class="btn btn-primary">Verificar disponibilidade</button><button type="button" id="sl-novo" class="btn">Novo lote</button><span id="sl-status" role="status" aria-live="polite">Cole os códigos e quantidades para verificar.</span></div>

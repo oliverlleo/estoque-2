@@ -4,10 +4,28 @@ const EPS = 1e-9;
 export const saldoLocacao = l => { const n=Number(l?.estoque);return Number.isFinite(n)&&n>0?n:0; };
 const chave = l => JSON.stringify([l.localId || '',l.locacao || '']);
 const cab = v => String(v??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
-const codHeaders=new Set(['codigo','cod','codproduto','codigoproduto','codigodoproduto','codigomaterial','codigodomaterial','sku','referencia','ref','codigointerno']);
+const codHeaders=new Set(['codigo','cod','codproduto','codigoproduto','codigodoproduto','codigomaterial','codigodomaterial','sku','referencia','ref','codigointerno','codigodescricao','codigoedescricao','codigoprodutodescricao','codigoprodutoedescricao','codigomaterialdescricao','codigodescricaoproduto','codigoproduto']);
 const qtdHeaders=new Set(['quantidade','quant','qtd','qtde','qte','qt','qtdade','quantidadesolicitada','qtdsolicitada','quantidadesaida','quantidadedesaida','qtdsaida','solicitado','quantidadepedida','qtdun','quantidadeun']);
 function qtd(v){v=String(v??'').trim();if(!/^\d+(?:[.,]\d+)?$/.test(v)&&!/^\d{1,3}(?:\.\d{3})+,\d+$/.test(v))return NaN;const n=Number(v.includes(',')?v.replace(/\./g,'').replace(',','.'):v);return Number.isFinite(n)&&n>0?n:NaN;}
-export function lerListaSaidas(texto,{colunaQuantidade=null}={}){
+// Preferir código integral; se veio acompanhado da descrição, procurar apenas
+// prefixos completos existentes no cadastro, do mais longo ao mais curto.
+// Não cortar códigos compostos, não usar busca aproximada ou prefixo numérico parcial.
+export function resolverCodigoSaida(valor,codigos){
+ const original=codigoSaida(valor);
+ if(!codigos||!original||codigos.has(original))return original;
+ const partes=original.split(/\s+/);
+ for(let n=partes.length-1;n>0;n--){
+  const candidato=partes.slice(0,n).join(' ');
+  if(codigos.has(candidato))return candidato;
+  // Separador explícito entre código e descrição, inclusive " - ".
+  if(/^(?:-|–|—|:)$/.test(partes[n-1])){
+   const semSeparador=partes.slice(0,n-1).join(' ');
+   if(semSeparador&&codigos.has(semSeparador))return semSeparador;
+  }
+ }
+ return original;
+}
+export function lerListaSaidas(texto,{colunaQuantidade=null,codigos=null}={}){
  const linhas=[],porCodigo=new Map();let header=null;
  for(const [i,raw] of String(texto||'').replace(/^\uFEFF/,'').split(/\r?\n/).entries()){
   const line=raw.trim();if(!line)continue;
@@ -21,10 +39,11 @@ export function lerListaSaidas(texto,{colunaQuantidade=null}={}){
    if(header){codigo=codigoSaida(f[header.c]);q=qtd(f[header.q]);}
    else{codigo=codigoSaida(f[0]);if(colunaQuantidade!==null)q=qtd(f[colunaQuantidade]);else if(f.length===2)q=qtd(f[1]);else{const nums=f.slice(1).filter(v=>/^[+-]?\d+(?:[.,]\d+)?$/.test(v)||/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(v));if(nums.length!==1){erro(codigo,'quantidade ambígua: cole o cabeçalho ou indique a coluna da quantidade');continue;}q=qtd(nums[0]);}}
   }else{
-   if(/^(c[oó]digo|cod\.?)\s+(qtde\.?|qtd\.?|quant\.?|quantidade)$/i.test(line))continue;
+   if(/^(?:c[oó]digo|cod\.?)(?:\s+(?:do\s+produto|descri[cç][aã]o|produto|cor|unidade|un|material|\/|-|e))*\s+(?:qtde\.?|qtd\.?|quant\.?|quantidade)$/i.test(line))continue;
    const m=line.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)$/);if(m){codigo=codigoSaida(m[1]);q=qtd(m[2]);}
   }
   if(!codigo||!Number.isFinite(q)){erro(codigo||line,'informe código e quantidade positiva');continue;}
+  codigo=resolverCodigoSaida(codigo,codigos);
   const anterior=porCodigo.get(codigo);if(anterior){anterior.quantidade+=q;if(!Number.isFinite(anterior.quantidade))anterior.erro='Quantidade total inválida.';}else{const row={codigo,quantidade:q};linhas.push(row);porCodigo.set(codigo,row);}
  }
  return linhas;

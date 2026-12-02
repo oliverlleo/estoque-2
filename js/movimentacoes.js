@@ -6,7 +6,7 @@ function showInfoModal(message) {
 import { db } from './firebase-config.js';
 import { collection, addDoc, getDocs, onSnapshot, runTransaction, doc, serverTimestamp, query, where, getDoc, orderBy } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
 import { registrarSaida } from './saida-service.js';
-import { instalarSaidaLote } from './saida-lote.js?v=3';
+import { instalarSaidaLote } from './saida-lote.js?v=4';
 import { calcularCustoMedioAposEntrada, normalizarTexto, obterDataEfetivaMovimento, obterTimestampMillis, recalcularCustoMedioProduto as recalcularCustoMedioProdutoCentral } from './custo-medio.js';
 
 document.addEventListener('DOMContentLoaded', async function() {
