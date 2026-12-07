@@ -369,6 +369,19 @@ document.addEventListener('DOMContentLoaded', async function() {
     function openHistoryModal(productItem) {
         currentProductData = productItem;
         historyModalTitle.textContent = `${productItem.codigo} - ${productItem.descricao}`;
+        // Ferramenta exclusiva desta branch, habilitada nos endereços administrativos.
+        if (["localhost","127.0.0.1","[::1]","admin-auditoria-custos.estoque-2.pages.dev","admin-auditoria-custos.gerenciamentoestoque.pages.dev"].includes(location.hostname)) {
+            let link = document.getElementById('admin-auditoria-custos-link');
+            if (!link) {
+                link = document.createElement('a');
+                link.id = 'admin-auditoria-custos-link';
+                link.className = 'btn';
+                link.style.cssText = 'background:#245ab7;color:white;margin:8px;display:inline-block';
+                link.textContent = 'Revisar custos das entradas';
+                historyModalTitle.parentElement.insertAdjacentElement('afterend', link);
+            }
+            link.href = 'auditoria-custos.html?produto=' + encodeURIComponent(productItem.codigo || '');
+        }
 
         // Atualiza a imagem
         if (productItem.imagem) {
