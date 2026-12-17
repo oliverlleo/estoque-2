@@ -84,10 +84,11 @@ document.addEventListener('DOMContentLoaded', function() {
             fields: {
                 codigo: { label: "Código da Obra" },
                 nome: { label: "Nome da Obra" },
-                orcamento: { label: "Orçamento", type: 'number' }
+                orcamento: { label: "Orçamento", type: 'number' },
+                ativa: { label: "Obra ativa (exibir na página Obras)", type: 'checkbox', defaultChecked: true }
             },
-            render: (d) => `<td>${d.codigo || ''}</td><td>${d.nome || ''}</td><td>${(d.orcamento || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>`,
-            tableHeaders: `<th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Código</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nome</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Orçamento</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>`
+            render: (d) => `<td>${d.codigo || ''}</td><td>${d.nome || ''}</td><td>${(d.orcamento || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td><td><span class="px-2 py-1 rounded-full text-xs font-semibold ${d.ativa !== false ? 'bg-green-100 text-green-800' : 'bg-gray-200 text-gray-700'}">${d.ativa !== false ? 'Ativa' : 'Inativa'}</span></td>`,
+            tableHeaders: `<th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Código</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nome</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Orçamento</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th><th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>`
         },
         {
             name: "Conversão de Unidade",
@@ -182,7 +183,7 @@ function generateModalContent(config) {
         if (type === 'checkbox') {
             return `
                 <div class="flex items-center">
-                    <input type="checkbox" id="${id}" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded">
+                    <input type="checkbox" id="${id}" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded" ${fieldDef.defaultChecked === true ? 'checked' : ''}>
                     <label for="${id}" class="ml-2 block text-sm text-gray-900">${label}</label>
                 </div>
             `;
@@ -448,7 +449,9 @@ function generateModalContent(config) {
                     for (const key in config.fields) {
                         const input = form.querySelector(`#${config.id}-${key}`);
                         if (input.type === 'checkbox') {
-                            input.checked = item.data[key] === true;
+                            input.checked = config.fields[key].defaultChecked === true
+                                ? item.data[key] !== false
+                                : item.data[key] === true;
                         } else {
                             input.value = item.data[key] || '';
                         }
