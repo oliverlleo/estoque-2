@@ -1,6 +1,92 @@
 import { db } from './firebase-config.js';
 import { collection, getDocs, doc, updateDoc } from "https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore.js";
 
+const camposFinanceiros = [
+    ['orcado', 'Orçado'],
+    ['negociado', 'Negociado'],
+    ['vendido', 'Vendido'],
+    ['custo', 'Custo'],
+    ['retrabalho', 'Retrabalho'],
+    ['reaproveitamento', 'Reaproveitamento']
+];
+
+function numeroFinanceiro(valor) {
+    const numero = Number(valor);
+    return Number.isFinite(numero) ? numero : 0;
+}
+
+function normalizarTipoSaida(nome) {
+    return String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function somarValores(valores) {
+    return Object.values(valores || {}).reduce((total, valor) => total + numeroFinanceiro(valor), 0);
+}
+
+function calcularFinanceiroObras(obrasDocs, movimentosDocs, tiposSaidaDocs) {
+    // Obras antigas sem o campo "ativa" continuam ativas.
+    const obrasAtivas = obrasDocs.filter(obraDoc => obraDoc.data().ativa !== false);
+    const tiposSaida = new Map(tiposSaidaDocs.map(doc => [doc.id, normalizarTipoSaida(doc.data().nome)]));
+    const porObra = new Map(obrasAtivas.map(obraDoc => {
+        const obra = obraDoc.data();
+        return [obraDoc.id, {
+            orcado: somarValores(obra.orcado),
+            negociado: somarValores(obra.negociado),
+            vendido: somarValores(obra.vendido),
+            custo: 0, retrabalho: 0, reaproveitamento: 0
+        }];
+    }));
+
+    for (const movDoc of movimentosDocs) {
+        const mov = movDoc.data();
+        if (mov.tipo !== 'saida' || !porObra.has(mov.obraId)) continue;
+        const valores = porObra.get(mov.obraId);
+        // Preserva o cálculo de custo já usado nesta página.
+        const valor = numeroFinanceiro(mov.quantidade) * numeroFinanceiro(mov.valorMedioHistorico);
+        valores.custo += valor;
+        const tipo = tiposSaida.get(mov.tipo_saidaId) || '';
+        if (/\bretrabalhos?\b/.test(tipo)) valores.retrabalho += valor;
+        if (/\breaproveitamentos?\b/.test(tipo)) valores.reaproveitamento += valor;
+    }
+
+    const consolidado = Object.fromEntries(camposFinanceiros.map(([campo]) => [campo, 0]));
+    for (const valores of porObra.values()) {
+        for (const [campo] of camposFinanceiros) consolidado[campo] += valores[campo];
+    }
+    return { obrasAtivas, porObra, consolidado };
+}
+
+function calcularResultado(valores) {
+    return valores.vendido - valores.custo - valores.retrabalho + valores.reaproveitamento;
+}
+
+function calcularPercentualCusto(valores) {
+    return valores.vendido === 0 ? null : valores.custo / valores.vendido;
+}
+
+const formatarMoeda = valor => valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function renderFinanceiro(valores, editavel = false) {
+    const percentual = calcularPercentualCusto(valores);
+    const percentualTexto = percentual === null ? 'N/D' : percentual.toLocaleString('pt-BR', {
+        style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+    return `
+        <div class="obra-resultado">
+            <span class="obra-resultado-label">Resultado</span>
+            <div class="obra-resultado-valores">
+                <span class="obra-custo">${formatarMoeda(calcularResultado(valores))}</span>
+                <span class="obra-percentual" title="Custo dividido pelo vendido">(${percentualTexto})</span>
+            </div>
+        </div>
+        ${camposFinanceiros.map(([campo, label], index) => `
+            <div class="${editavel && index < 3 ? 'valor-coluna' : 'valor-financeiro'}"${editavel && index < 3 ? ` data-field="${campo}"` : ''}>
+                <strong>${label}:</strong> ${formatarMoeda(valores[campo])}
+            </div>
+        `).join('')}
+    `;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const obrasContainer = document.getElementById('obras-container');
     const modal = document.getElementById('valor-modal');
@@ -75,51 +161,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             await carregarGrupos();
-            const [obrasSnap, movementsSnap] = await Promise.all([
+            const [obrasSnap, movementsSnap, tiposSaidaSnap] = await Promise.all([
                 getDocs(collection(db, 'obras')),
-                getDocs(collection(db, 'movimentacoes'))
+                getDocs(collection(db, 'movimentacoes')),
+                getDocs(collection(db, 'tipos_saida'))
             ]);
 
-            const custosPorObra = new Map();
-            movementsSnap.forEach(movDoc => {
-                const mov = movDoc.data();
-                if (mov.tipo === 'saida' && mov.obraId) {
-                    const custoMovimentacao = (mov.quantidade || 0) * (mov.valorMedioHistorico || 0);
-                    const custoAtual = custosPorObra.get(mov.obraId) || 0;
-                    custosPorObra.set(mov.obraId, custoAtual + custoMovimentacao);
-                }
-            });
-
+            const { obrasAtivas, porObra, consolidado } = calcularFinanceiroObras(
+                obrasSnap.docs, movementsSnap.docs, tiposSaidaSnap.docs
+            );
             obrasContainer.innerHTML = '';
-            // Obras antigas sem o campo "ativa" permanecem visíveis.
-            const obrasAtivas = obrasSnap.docs.filter(obraDoc => obraDoc.data().ativa !== false);
+
+            const resumo = document.createElement('div');
+            resumo.className = 'obra-card obra-card-consolidado';
+            resumo.innerHTML = `
+                <h4>Todas as obras ativas</h4>
+                <p><strong>Obras:</strong> ${obrasAtivas.length}</p>
+                ${renderFinanceiro(consolidado)}
+            `;
+            obrasContainer.appendChild(resumo);
+
             obrasAtivas.forEach(obraDoc => {
                 const obra = obraDoc.data();
                 const obraId = obraDoc.id;
-                const custoTotal = custosPorObra.get(obraId) || 0;
-
-                const orcadoTotal = obra.orcado ? Object.values(obra.orcado).reduce((a, b) => a + b, 0) : 0;
-                const negociadoTotal = obra.negociado ? Object.values(obra.negociado).reduce((a, b) => a + b, 0) : 0;
-                const vendidoTotal = obra.vendido ? Object.values(obra.vendido).reduce((a, b) => a + b, 0) : 0;
-
                 const card = document.createElement('div');
                 card.className = 'obra-card';
 
                 card.innerHTML = `
                     <h4>${obra.nome}</h4>
                     <p><strong>Código:</strong> ${obra.codigo || 'N/A'}</p>
-                    <div class="obra-custo">
-                        ${custoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </div>
-                    <div class="valor-coluna" data-field="orcado">
-                        <strong>Orçado:</strong> ${orcadoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </div>
-                    <div class="valor-coluna" data-field="negociado">
-                        <strong>Negociado:</strong> ${negociadoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </div>
-                    <div class="valor-coluna" data-field="vendido">
-                        <strong>Vendido:</strong> ${vendidoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </div>
+                    ${renderFinanceiro(porObra.get(obraId), true)}
                     <a href="detalhe-obra.html?id=${obraId}" class="btn-ver-mais">Ver mais</a>
                 `;
 
@@ -131,9 +202,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (obrasAtivas.length === 0) {
-                obrasContainer.innerHTML = obrasSnap.empty
-                    ? '<p>Nenhuma obra cadastrada.</p>'
-                    : '<p>Nenhuma obra ativa. Você pode reativar obras em Configurações.</p>';
+                const aviso = document.createElement('p');
+                aviso.textContent = obrasSnap.empty
+                    ? 'Nenhuma obra cadastrada.'
+                    : 'Nenhuma obra ativa. Você pode reativar obras em Configurações.';
+                obrasContainer.appendChild(aviso);
             }
 
         } catch (error) {
