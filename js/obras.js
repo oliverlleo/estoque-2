@@ -7,8 +7,26 @@ const camposFinanceiros = [
     ['vendido', 'Vendido'],
     ['custo', 'Custo'],
     ['retrabalho', 'Retrabalho'],
-    ['reaproveitamento', 'Reaproveitamento']
+    ['reaproveitamento', 'Reaproveitamento'],
+    ['rt', 'RT'],
+    ['despComercial', 'DespComercial'],
+    ['tercerizado', 'Tercerizado']
 ];
+
+const camposPorGrupo = new Set(['orcado', 'negociado', 'vendido']);
+const camposValorDireto = new Set(['rt', 'despComercial', 'tercerizado']);
+
+function interpretarDespesa(texto) {
+    const valor = String(texto).trim();
+    if (!valor) return 0;
+    // Aceita valor com vírgula decimal, com ou sem separador de milhares.
+    const formatoBR = /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/;
+    const formatoDecimal = /^\d+(?:\.\d{1,2})?$/;
+    const numero = formatoBR.test(valor)
+        ? Number(valor.replace(/\./g, '').replace(',', '.'))
+        : formatoDecimal.test(valor) ? Number(valor) : NaN;
+    return Number.isFinite(numero) && numero >= 0 ? numero : null;
+}
 
 function numeroFinanceiro(valor) {
     const numero = Number(valor);
@@ -33,7 +51,10 @@ function calcularFinanceiroObras(obrasDocs, movimentosDocs, tiposSaidaDocs) {
             orcado: somarValores(obra.orcado),
             negociado: somarValores(obra.negociado),
             vendido: somarValores(obra.vendido),
-            custo: 0, retrabalho: 0, reaproveitamento: 0
+            custo: 0, retrabalho: 0, reaproveitamento: 0,
+            rt: numeroFinanceiro(obra.rt),
+            despComercial: numeroFinanceiro(obra.despComercial),
+            tercerizado: numeroFinanceiro(obra.tercerizado)
         }];
     }));
 
@@ -57,7 +78,8 @@ function calcularFinanceiroObras(obrasDocs, movimentosDocs, tiposSaidaDocs) {
 }
 
 function calcularResultado(valores) {
-    return valores.vendido - valores.custo - valores.retrabalho + valores.reaproveitamento;
+    return valores.vendido - valores.custo - valores.retrabalho + valores.reaproveitamento
+        - valores.rt - valores.despComercial - valores.tercerizado;
 }
 
 function calcularPercentualCusto(valores) {
@@ -79,11 +101,15 @@ function renderFinanceiro(valores, editavel = false) {
                 <span class="obra-percentual" title="Custo dividido pelo vendido">(${percentualTexto})</span>
             </div>
         </div>
-        ${camposFinanceiros.map(([campo, label], index) => `
-            <div class="${editavel && index < 3 ? 'valor-coluna' : 'valor-financeiro'}"${editavel && index < 3 ? ` data-field="${campo}"` : ''}>
-                <strong>${label}:</strong> ${formatarMoeda(valores[campo])}
-            </div>
-        `).join('')}
+        ${camposFinanceiros.map(([campo, label]) => {
+            const podeEditar = editavel && (camposPorGrupo.has(campo) || camposValorDireto.has(campo));
+            return `
+                <div class="${podeEditar ? 'valor-coluna' : 'valor-financeiro'}"${podeEditar ? ` data-field="${campo}"` : ''}>
+                    <strong>${label}:</strong> ${formatarMoeda(valores[campo])}
+                    ${editavel && camposValorDireto.has(campo) ? '<button type="button" class="ml-1 text-blue-600 text-xs underline" aria-label="Editar ' + label + '">Editar</button>' : ''}
+                </div>
+            `;
+        }).join('')}
     `;
 }
 
@@ -109,6 +135,18 @@ document.addEventListener('DOMContentLoaded', () => {
         currentField = field;
         modalTitle.textContent = title;
         modalFields.innerHTML = '';
+
+        if (camposValorDireto.has(field)) {
+            modalFields.innerHTML = `
+                <div>
+                    <label for="valor-despesa-obra">Valor (R$)</label>
+                    <input type="text" inputmode="decimal" id="valor-despesa-obra" value="${numeroFinanceiro(valores).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}" class="form-control" placeholder="0,00">
+                </div>
+            `;
+            modal.style.display = 'block';
+            modalFields.querySelector('#valor-despesa-obra').focus();
+            return;
+        }
 
         grupos.forEach(grupo => {
             const valor = valores[grupo.id] || '';
@@ -136,6 +174,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
     modalForm.onsubmit = async function(event) {
         event.preventDefault();
+        if (camposValorDireto.has(currentField)) {
+            const input = modalFields.querySelector('#valor-despesa-obra');
+            const valor = interpretarDespesa(input.value);
+            if (valor === null) {
+                alert('Informe um valor válido, maior ou igual a zero, com até duas casas decimais.');
+                input.focus();
+                return;
+            }
+            const submitButton = modalForm.querySelector('button[type="submit"]');
+            if (submitButton?.disabled) return;
+            if (submitButton) submitButton.disabled = true;
+            try {
+                await updateDoc(doc(db, 'obras', currentObraId), { [currentField]: valor });
+                closeModal();
+                await carregarDadosObras();
+            } catch (error) {
+                console.error('Erro ao salvar despesa da obra:', error);
+                alert('Não foi possível salvar o valor. Tente novamente.');
+            } finally {
+                if (submitButton) submitButton.disabled = false;
+            }
+            return;
+        }
         const inputs = modalFields.querySelectorAll('input[type="text"]');
         const valores = {};
         let total = 0;
@@ -197,6 +258,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.querySelector('[data-field="orcado"]').onclick = () => openModal(obraId, 'orcado', 'Orçado', obra.orcado || {});
                 card.querySelector('[data-field="negociado"]').onclick = () => openModal(obraId, 'negociado', 'Negociado', obra.negociado || {});
                 card.querySelector('[data-field="vendido"]').onclick = () => openModal(obraId, 'vendido', 'Vendido', obra.vendido || {});
+                for (const [campo, label] of camposFinanceiros) {
+                    if (camposValorDireto.has(campo)) {
+                        card.querySelector(`[data-field="${campo}"]`).onclick = () => openModal(obraId, campo, label, porObra.get(obraId)[campo]);
+                    }
+                }
 
                 obrasContainer.appendChild(card);
             });
