@@ -106,7 +106,6 @@ function renderFinanceiro(valores, editavel = false) {
             return `
                 <div class="${podeEditar ? 'valor-coluna' : 'valor-financeiro'}"${podeEditar ? ` data-field="${campo}"` : ''}>
                     <strong>${label}:</strong> ${formatarMoeda(valores[campo])}
-                    ${editavel && camposValorDireto.has(campo) ? '<button type="button" class="ml-1 text-blue-600 text-xs underline" aria-label="Editar ' + label + '">Editar</button>' : ''}
                 </div>
             `;
         }).join('')}
