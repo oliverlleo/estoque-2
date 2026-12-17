@@ -91,7 +91,9 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             obrasContainer.innerHTML = '';
-            obrasSnap.forEach(obraDoc => {
+            // Obras antigas sem o campo "ativa" permanecem visíveis.
+            const obrasAtivas = obrasSnap.docs.filter(obraDoc => obraDoc.data().ativa !== false);
+            obrasAtivas.forEach(obraDoc => {
                 const obra = obraDoc.data();
                 const obraId = obraDoc.id;
                 const custoTotal = custosPorObra.get(obraId) || 0;
@@ -128,8 +130,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 obrasContainer.appendChild(card);
             });
 
-            if (obrasSnap.empty) {
-                obrasContainer.innerHTML = '<p>Nenhuma obra cadastrada.</p>';
+            if (obrasAtivas.length === 0) {
+                obrasContainer.innerHTML = obrasSnap.empty
+                    ? '<p>Nenhuma obra cadastrada.</p>'
+                    : '<p>Nenhuma obra ativa. Você pode reativar obras em Configurações.</p>';
             }
 
         } catch (error) {
